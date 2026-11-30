@@ -29,16 +29,19 @@ export async function FuncionariosPagamento({ supabase, pagamentoId, separadoDe,
   const gente = [...porFunc.entries()].sort((a, b) => a[1].nome.localeCompare(b[1].nome));
   if (!gente.length) return null;
 
-  const pode = rh && status === 'rascunho';
+  const pode = rh && (status === 'rascunho' || status === 'fechado');
   const ehSeg = !!separadoDe;
   const total = gente.reduce((t, [, g]) => t + g.total, 0);
+  const fechado = status === 'fechado';
 
   return (
     <Cartao titulo={titulo ?? `Funcionários deste pagamento — ${gente.length} pessoa(s) · ${reais(total)}`} className="nao-imprimir mb-4">
       {pode && (
         <p className="mb-3 text-sm text-concreto-600">{ehSeg
           ? 'Clique em devolver para mandar o funcionário de volta ao pagamento principal.'
-          : 'Quem não vai receber agora: clique em tirar. Ele sai do total e vai para um pagamento à parte (segurados) para você pagar depois.'}</p>)}
+          : fechado
+            ? 'Para segurar: clique em tirar. O funcionário sai deste pagamento, vai para um pagamento à parte (segurados) e as contas a pagar são recalculadas automaticamente.'
+            : 'Quem não vai receber agora: clique em tirar. Ele sai do total e vai para um pagamento à parte (segurados) para você pagar depois.'}</p>)}
       <div className="divide-y divide-concreto-100">
         {gente.map(([fid, g]) => (
           <div key={fid} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-2">
