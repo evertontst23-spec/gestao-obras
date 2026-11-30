@@ -22,10 +22,13 @@ export default async function BeneficiosFlash({ searchParams }: { searchParams: 
     : { data: [] };
   const linhas = (linhasRaw ?? []) as unknown as Linha[];
 
-  // consolida por funcionário: 1 linha por pessoa, com alimentação e passagem
+  // consolida por funcionário: 1 linha por pessoa, com alimentação e passagem.
+  // Esconde quem foi desligado ANTES do primeiro dia da competência (não trabalhou nesse mês).
+  const primeiroDiaComp = comp?.competencia?.slice(0, 10) ?? '';
   const porFunc = new Map<string, PessoaFlash>();
   for (const l of linhas) {
     const f = l.funcionarios; if (!f) continue;
+    if (!f.ativo && f.data_demissao && primeiroDiaComp && f.data_demissao < primeiroDiaComp) continue;
     const p = porFunc.get(l.funcionario_id) ?? {
       func_id: l.funcionario_id, nome: f.nome, cpf: f.cpf, cargo: f.funcoes?.nome ?? '', empresa: f.empregadores?.nome ?? '',
       dias: 0, faltas: 0, retroAlim: 0, qtdAlim: 0, unitAlim: 0, retroPass: 0, qtdPass: 0, unitPass: 0,

@@ -11,16 +11,18 @@ const nomeMes = (m: string) => new Date(`${m}-01T12:00:00`).toLocaleDateString('
 export async function recebedoresBeneficios(supabase: SB, mes: string, incluirPagos = false) {
   const { data: comp } = await supabase.from('beneficio_competencias').select('id, competencia, status').eq('competencia', `${mes}-01`).maybeSingle();
   if (!comp) return { comp: null, recebedores: [] as Recebedor[], rotulo: nomeMes(mes) };
+  const primeiroDiaComp = comp.competencia?.slice(0, 10) ?? '';
   const { data } = await supabase.from('beneficio_linhas')
-    .select('id, funcionario_id, valor_total, valor_pago, pago_em, funcionarios(nome, pix, empregador_id, empregadores(nome, pix, beneficios_via_empresa))')
+    .select('id, funcionario_id, valor_total, valor_pago, pago_em, funcionarios(nome, pix, ativo, data_demissao, empregador_id, empregadores(nome, pix, beneficios_via_empresa))')
     .eq('competencia_id', comp.id).gt('valor_total', 0);
   type L = { id: number; funcionario_id: string; valor_total: number; valor_pago: number; pago_em: string | null;
-    funcionarios: { nome: string; pix: string | null; empregador_id: string | null; empregadores: { nome: string; pix: string | null; beneficios_via_empresa: boolean } | null } | null };
+    funcionarios: { nome: string; pix: string | null; ativo: boolean; data_demissao: string | null; empregador_id: string | null; empregadores: { nome: string; pix: string | null; beneficios_via_empresa: boolean } | null } | null };
   const mapa = new Map<string, Recebedor>();
   for (const l of (data ?? []) as L[]) {
     const pendente = Math.round((Number(l.valor_total) - Number(l.valor_pago ?? 0)) * 100) / 100;
     if (!incluirPagos && pendente <= 0) continue;
     const f = l.funcionarios; const e = f?.empregadores;
+    if (f && !f.ativo && f.data_demissao && primeiroDiaComp && f.data_demissao < primeiroDiaComp) continue;
     const viaEmp = !!e?.beneficios_via_empresa && !!f?.empregador_id;
     const k = viaEmp ? `e:${f!.empregador_id}` : `f:${l.funcionario_id}`;
     if (!mapa.has(k)) {

@@ -9,7 +9,7 @@ const fmtCpf = (s: string | null) => {
 const reaisFlash = (v: number) => `R$${v.toFixed(2)}`;
 
 type L = { funcionario_id: string; tipo: string; valor_total: number;
-  funcionarios: { nome: string; cpf: string | null; empregadores: { cnpj: string | null } | null } | null };
+  funcionarios: { nome: string; cpf: string | null; ativo: boolean; data_demissao: string | null; empregadores: { cnpj: string | null } | null } | null };
 
 /** Exporta os benefícios da competência no modelo de pedido da Flash (CNPJ, Nome, CPF, Alimentação, Mobilidade). */
 export async function GET(req: Request) {
@@ -24,16 +24,18 @@ export async function GET(req: Request) {
   const { data: perfil } = await supabase.from('perfis').select('papel, ativo').eq('id', uid).single();
   if (!perfil?.ativo || !['admin', 'rh', 'financeiro'].includes(perfil.papel)) return NextResponse.json({ erro: 'sem permissão' }, { status: 403 });
 
-  const { data: comp } = await supabase.from('beneficio_competencias').select('id').gte('competencia', `${mes}-01`).lt('competencia', `${mes}-31`).maybeSingle();
+  const { data: comp } = await supabase.from('beneficio_competencias').select('id, competencia').gte('competencia', `${mes}-01`).lt('competencia', `${mes}-31`).maybeSingle();
   if (!comp) return NextResponse.json({ erro: 'competência não encontrada' }, { status: 404 });
+  const primeiroDiaComp = comp.competencia?.slice(0, 10) ?? '';
 
   const { data: linhasRaw } = await supabase.from('beneficio_linhas')
-    .select('funcionario_id, tipo, valor_total, funcionarios(nome, cpf, empregadores(cnpj))').eq('competencia_id', comp.id);
+    .select('funcionario_id, tipo, valor_total, funcionarios(nome, cpf, ativo, data_demissao, empregadores(cnpj))').eq('competencia_id', comp.id);
   const linhas = (linhasRaw ?? []) as unknown as L[];
 
   const porFunc = new Map<string, { nome: string; cpf: string | null; cnpj: string | null; alim: number; mob: number }>();
   for (const l of linhas) {
     const f = l.funcionarios; if (!f) continue;
+    if (!f.ativo && f.data_demissao && primeiroDiaComp && f.data_demissao < primeiroDiaComp) continue;
     const p = porFunc.get(l.funcionario_id) ?? { nome: f.nome, cpf: f.cpf, cnpj: f.empregadores?.cnpj ?? null, alim: 0, mob: 0 };
     if (l.tipo === 'alimentacao') p.alim += Number(l.valor_total);
     if (l.tipo === 'passagem') p.mob += Number(l.valor_total);
