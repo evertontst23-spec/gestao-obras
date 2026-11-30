@@ -2,10 +2,12 @@ import Link from 'next/link';
 import { exigirPapel } from '@/lib/sessao';
 import { Cabecalho, Cartao, Selo, Vazio } from '@/components/ui';
 import { AbasDP, nomeMes } from '@/components/AbasDP';
+import { Botao, FormAcao } from '@/components/formulario';
 import { GradeFlash, type PessoaFlash } from '@/components/GradeFlash';
 import { PagamentosSeparadosFlash, type LinhaSeparada } from '@/components/PagamentosSeparadosFlash';
 import { reais } from '@/lib/dominio';
 import { hojeISO } from '@/lib/formato';
+import { marcarPagoBeneficio } from '../acoes';
 
 export const metadata = { title: 'Benefícios — Flash' };
 
@@ -42,6 +44,9 @@ export default async function BeneficiosFlash({ searchParams }: { searchParams: 
     ? new Date(new Date(primeiroDiaComp).getTime() - 15 * 86400000).toISOString().slice(0, 10)
     : '';
   const cadNovos = new Map<string, string>(); // func_id → data_admissao (dos novos CAD)
+  // Ids das linhas de benefício do pessoal CAD (para marcar a Flash como paga de uma vez).
+  const cadLinhasPendentes: number[] = [];
+  const cadLinhasPagas: number[] = [];
   for (const l of linhas) {
     const f = l.funcionarios; if (!f) continue;
     if (!f.ativo && f.data_demissao && primeiroDiaComp && f.data_demissao < primeiroDiaComp) continue;
@@ -58,6 +63,9 @@ export default async function BeneficiosFlash({ searchParams }: { searchParams: 
       if (l.tipo === 'passagem') { p.retroPass = Number(l.dias_retroativos); p.qtdPass = Number(l.qtd_dia); p.unitPass = Number(l.valor_unitario); }
       cadPorFunc.set(l.funcionario_id, p);
       if (limiteNovo && f.data_admissao && f.data_admissao >= limiteNovo) cadNovos.set(l.funcionario_id, f.data_admissao);
+      if (Number(l.valor_total) > 0) {
+        if (l.pago_em) cadLinhasPagas.push(l.id); else cadLinhasPendentes.push(l.id);
+      }
     } else {
       // Se o funcionário foi marcado "beneficio_pelo_c6", o Pix vai direto pra ele, não pra empresa.
       const viaEmp = !!f.empregadores?.beneficios_via_empresa && !f.beneficio_pelo_c6;
@@ -86,6 +94,12 @@ export default async function BeneficiosFlash({ searchParams }: { searchParams: 
   const editavel = pode && comp?.status === 'aberta';
   const semCpf = pessoasCad.filter((p) => !p.cpf).length;
   const totCad = pessoasCad.reduce((s, p) => s + totPessoa(p), 0);
+  // Total pago do pessoal CAD: soma do valor_total das linhas cuja pago_em está setada
+  const totCadPago = linhas
+    .filter((l) => l.pago_em && l.funcionarios?.empregadores?.cnpj && !l.funcionarios?.beneficio_pelo_c6)
+    .reduce((s, l) => s + Number(l.valor_total), 0);
+  const totCadPendente = Math.round((totCad - totCadPago) * 100) / 100;
+  const cadTudoPago = cadLinhasPendentes.length === 0 && cadLinhasPagas.length > 0;
   const totSep = separados.reduce((s, l) => s + l.alim + l.pass, 0);
   const totSepPago = separados.filter((s) => !s.linhasIds.length).reduce((s, l) => s + l.alim + l.pass, 0);
   const totSepPendente = Math.round((totSep - totSepPago) * 100) / 100;
@@ -121,12 +135,30 @@ export default async function BeneficiosFlash({ searchParams }: { searchParams: 
             <Cartao
               titulo={<span className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
                 <span>Pessoal CAD → Flash</span>
-                <span className="text-sm font-normal text-concreto-500">{pessoasCad.length} pessoa(s) · <b className="font-mono text-concreto-900">{reais(totCad)}</b></span></span>}
+                <span className="text-sm font-normal text-concreto-500">{pessoasCad.length} pessoa(s) · <b className="font-mono text-concreto-900">{reais(totCad)}</b> · {cadTudoPago
+                  ? <span className="text-ok-700">tudo pago ✓</span>
+                  : totCadPendente < totCad
+                    ? <span className="text-atencao-700">a pagar <b className="font-mono">{reais(totCadPendente)}</b></span>
+                    : <span className="text-concreto-500">a pagar</span>}</span></span>}
               className="mb-5"
               acoes={<div className="flex flex-wrap items-center gap-2 text-sm">
                 {!editavel && <Selo cor="bg-concreto-100 text-concreto-600">{comp.status === 'fechada' ? 'Fechada' : 'Somente leitura'}</Selo>}
                 {semCpf > 0 && <Selo cor="bg-atencao-100 text-atencao-800">{semCpf} sem CPF</Selo>}
-                <a href={`/dp/beneficios/flash/export?mes=${mes}`} className="rounded-md bg-concreto-900 px-3 py-1.5 font-semibold text-white">⬇ Planilha Flash</a></div>}>
+                <a href={`/dp/beneficios/flash/export?mes=${mes}`} className="rounded-md bg-concreto-900 px-3 py-1.5 font-semibold text-white">⬇ Planilha Flash</a>
+                {cadLinhasPendentes.length > 0 ? (
+                  <FormAcao acao={marcarPagoBeneficio}>
+                    <input type="hidden" name="linhas" value={cadLinhasPendentes.join(',')} />
+                    <input type="hidden" name="pago" value="1" />
+                    <input type="hidden" name="para" value="funcionario" />
+                    <Botao variante="sucesso" className="h-auto px-3 py-1.5 text-sm">✓ Flash paga</Botao>
+                  </FormAcao>
+                ) : cadTudoPago ? (
+                  <FormAcao acao={marcarPagoBeneficio}>
+                    <input type="hidden" name="linhas" value={cadLinhasPagas.join(',')} />
+                    <input type="hidden" name="pago" value="0" />
+                    <Botao variante="secundario" className="h-auto px-3 py-1.5 text-sm">↩ desfazer baixa</Botao>
+                  </FormAcao>
+                ) : null}</div>}>
               {cadNovos.size > 0 && (
                 <div className="mb-3 rounded-md border border-atencao-200 bg-atencao-50 px-3 py-2 text-sm text-atencao-800">
                   <b>⚠ Antes de subir a planilha:</b> cadastre {cadNovos.size === 1 ? 'este colaborador recém-admitido' : 'estes colaboradores recém-admitidos'} no portal da Flash (senão a planilha é rejeitada com &quot;colaborador não encontrado&quot;):
