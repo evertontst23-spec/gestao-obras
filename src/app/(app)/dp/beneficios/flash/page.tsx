@@ -3,12 +3,14 @@ import { exigirPapel } from '@/lib/sessao';
 import { Cabecalho, Cartao, Selo, Vazio } from '@/components/ui';
 import { AbasDP, nomeMes } from '@/components/AbasDP';
 import { GradeFlash, type PessoaFlash } from '@/components/GradeFlash';
+import { PagamentosSeparadosFlash, type LinhaSeparada } from '@/components/PagamentosSeparadosFlash';
 import { hojeISO } from '@/lib/formato';
 
 export const metadata = { title: 'Benefícios — Flash' };
 
-type Linha = { funcionario_id: string; tipo: string; valor_total: number; dias: number; dias_retroativos: number; dias_desconto: number; qtd_dia: number; valor_unitario: number;
-  funcionarios: { nome: string; cpf: string | null; ativo: boolean; data_demissao: string | null; funcoes: { nome: string } | null; empregadores: { nome: string; cnpj: string | null } | null } | null };
+type Linha = { id: number; funcionario_id: string; tipo: string; valor_total: number; valor_pago: number; pago_em: string | null; dias: number; dias_retroativos: number; dias_desconto: number; qtd_dia: number; valor_unitario: number;
+  funcionarios: { nome: string; cpf: string | null; pix: string | null; ativo: boolean; data_demissao: string | null; funcoes: { nome: string } | null;
+    empregadores: { nome: string; cnpj: string | null; pix: string | null; beneficios_via_empresa: boolean } | null } | null };
 
 export default async function BeneficiosFlash({ searchParams }: { searchParams: Promise<{ mes?: string }> }) {
   const sp = await searchParams;
@@ -18,7 +20,7 @@ export default async function BeneficiosFlash({ searchParams }: { searchParams: 
   const mes = sp.mes && /^\d{4}-\d{2}$/.test(sp.mes) ? sp.mes : (comps?.[0]?.competencia?.slice(0, 7) ?? '');
   const comp = (comps ?? []).find((c) => c.competencia.slice(0, 7) === mes);
   const { data: linhasRaw } = comp
-    ? await supabase.from('beneficio_linhas').select('funcionario_id, tipo, valor_total, dias, dias_retroativos, dias_desconto, qtd_dia, valor_unitario, funcionarios(nome, cpf, ativo, data_demissao, funcoes(nome), empregadores(nome, cnpj))').eq('competencia_id', comp.id)
+    ? await supabase.from('beneficio_linhas').select('id, funcionario_id, tipo, valor_total, valor_pago, pago_em, dias, dias_retroativos, dias_desconto, qtd_dia, valor_unitario, funcionarios(nome, cpf, pix, ativo, data_demissao, funcoes(nome), empregadores(nome, cnpj, pix, beneficios_via_empresa))').eq('competencia_id', comp.id)
     : { data: [] };
   const linhas = (linhasRaw ?? []) as unknown as Linha[];
 
@@ -42,17 +44,34 @@ export default async function BeneficiosFlash({ searchParams }: { searchParams: 
   const pessoas = [...porFunc.values()].sort((a, b) => a.nome.localeCompare(b.nome));
   const editavel = pode && comp?.status === 'aberta';
   const semCpf = pessoas.filter((p) => !p.cpf).length;
-  // Conta quem TEM valor > 0 mas fica de fora da Flash por falta de CNPJ do empregador
-  // (terceirizados/parceiras — IDERES, Fênix, A2, Mundial — recebem pela empresa deles)
-  const totPorFunc = new Map<string, { cnpj: string | null; val: number }>();
+  // Pagamentos separados: quem fica de fora da Flash por falta de CNPJ do empregador
+  // (terceirizados/parceiras — IDERES, Fênix, A2, Mundial, CAD-PJ — paga 1 por 1)
+  const sepPorFunc = new Map<string, LinhaSeparada>();
   for (const l of linhas) {
     const f = l.funcionarios; if (!f) continue;
     if (!f.ativo && f.data_demissao && primeiroDiaComp && f.data_demissao < primeiroDiaComp) continue;
-    const t = totPorFunc.get(l.funcionario_id) ?? { cnpj: f.empregadores?.cnpj ?? null, val: 0 };
-    t.val += Number(l.valor_total);
-    totPorFunc.set(l.funcionario_id, t);
+    if (f.empregadores?.cnpj) continue; // tem CNPJ → entra na planilha Flash, não aqui
+    const s = sepPorFunc.get(l.funcionario_id) ?? {
+      func_id: l.funcionario_id, nome: f.nome, empresa: f.empregadores?.nome ?? 'Sem empresa',
+      alim: 0, pass: 0, pix: f.pix, pixEmpresa: f.empregadores?.pix ?? null,
+      viaEmpresa: !!f.empregadores?.beneficios_via_empresa,
+      linhasIds: [], linhasPagasIds: [], pagoEm: null,
+    };
+    if (l.tipo === 'alimentacao') s.alim = Math.round((s.alim + Number(l.valor_total)) * 100) / 100;
+    if (l.tipo === 'passagem') s.pass = Math.round((s.pass + Number(l.valor_total)) * 100) / 100;
+    if (Number(l.valor_total) > 0) {
+      if (l.pago_em) { s.linhasPagasIds.push(l.id); s.pagoEm = s.pagoEm ?? l.pago_em; }
+      else s.linhasIds.push(l.id);
+    }
+    sepPorFunc.set(l.funcionario_id, s);
   }
-  const foraFlash = [...totPorFunc.values()].filter((t) => t.val > 0 && !t.cnpj).length;
+  // só mostra quem tem algum valor > 0 e que ainda não foi 100% pago com tudo zerado
+  const separados = [...sepPorFunc.values()]
+    .filter((s) => s.alim + s.pass > 0)
+    .sort((a, b) => a.empresa.localeCompare(b.empresa) || a.nome.localeCompare(b.nome));
+  // consolida: se todas as linhas estiverem pagas, não resta nada pra pagar (pagoEm reflete isso)
+  for (const s of separados) if (!s.linhasIds.length && s.linhasPagasIds.length) s.pagoEm = s.pagoEm ?? new Date().toISOString();
+  const foraFlash = separados.length;
 
   const subaba = (ativo: boolean) => `whitespace-nowrap rounded-full px-3.5 py-1.5 text-sm font-semibold ${ativo ? 'bg-concreto-900 text-white' : 'text-concreto-600 hover:bg-concreto-100'}`;
   const chip = (ativo: boolean) => `rounded-full px-3.5 py-1.5 text-sm font-semibold ${ativo ? 'bg-concreto-900 text-white shadow-sm' : 'text-concreto-600 hover:bg-concreto-100 hover:text-concreto-900'}`;
@@ -83,8 +102,14 @@ export default async function BeneficiosFlash({ searchParams }: { searchParams: 
               <a href={`/dp/beneficios/flash/export?mes=${mes}`} className="rounded-md bg-concreto-900 px-3 py-1.5 font-semibold text-white">⬇ Planilha Flash</a>
               <a href={`/dp/beneficios/c6?mes=${mes}&data=${hojeISO()}`} className="rounded-md border border-concreto-300 px-3 py-1.5 font-semibold text-concreto-700 hover:bg-concreto-50">⬇ Planilha C6 (Pix)</a></div>}>
             <GradeFlash competenciaId={comp.id} editavel={!!editavel} pessoas={pessoas} />
-            <p className="mt-3 text-xs text-concreto-500">Total = (dias + retroativo − faltas) × valor por dia, para alimentação e passagem. A <b>Planilha Flash</b> sai no modelo de pedido deles (CNPJ, Nome, CPF, Alimentação, Mobilidade) só com quem é da CAD (tem CNPJ do empregador e CPF). Terceirizados (IDERES, Fênix) e parceiras (A2, Mundial) recebem pela empresa deles. A <b>Planilha C6</b> gera o Pix em massa de quem tem chave.</p>
+            <p className="mt-3 text-xs text-concreto-500">Total = (dias + retroativo − faltas) × valor por dia, para alimentação e passagem. A <b>Planilha Flash</b> sai no modelo de pedido deles (CNPJ, Nome, CPF, Alimentação, Mobilidade) só com quem é da CAD (tem CNPJ do empregador e CPF). Terceirizados (IDERES, Fênix), parceiras (A2, Mundial) e CAD-PJ aparecem no quadro abaixo para pagar 1 por 1. A <b>Planilha C6</b> gera o Pix em massa de quem tem chave.</p>
           </Cartao>)}
+
+      {separados.length > 0 && (
+        <Cartao titulo={`Pagamentos separados — ${separados.length} pessoa(s)`} className="mb-5">
+          <p className="mb-4 text-sm text-concreto-600">Fora da Flash: terceirizados (IDERES, Fênix), parceiras (A2, Mundial) e CAD-PJ. Pague 1 por 1 (Pix no banco ou no próprio C6) e clique em <b>✓ já paguei</b> em cada linha.</p>
+          <PagamentosSeparadosFlash linhas={separados} />
+        </Cartao>)}
     </>
   );
 }
