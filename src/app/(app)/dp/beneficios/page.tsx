@@ -40,7 +40,8 @@ export default async function Beneficios({ searchParams }: { searchParams: Promi
   const todas = ((linhasRaw ?? []) as unknown as Linha[]).sort((a, b) => (a.funcionarios?.nome ?? '').localeCompare(b.funcionarios?.nome ?? ''));
   const linhas = todas.filter((l) => !filtro || l.tipo === filtro);
   const editavel = pode && comp?.status === 'aberta';
-  const { recebedores } = comp && podePagar ? await recebedoresBeneficios(supabase, mes) : { recebedores: [] };
+  // C6 só pega os separados (quem fica fora da Flash). Os da CAD recebem pela Flash.
+  const { recebedores } = comp && podePagar ? await recebedoresBeneficios(supabase, mes, false, true) : { recebedores: [] };
   const comChave = recebedores.filter((r) => r.chave); const semChave = recebedores.filter((r) => !r.chave);
   const nomeObra = new Map((obras ?? []).map((o) => [o.id, o.nome]));
   const codObra = new Map((obras ?? []).map((o) => [o.id, o.codigo]));
@@ -173,8 +174,8 @@ export default async function Beneficios({ searchParams }: { searchParams: Promi
         </div>
 
         {podePagar && (
-          <Cartao titulo="Exportar para o C6 Bank — Pix em massa" className="nao-imprimir mb-5">
-            {!recebedores.length ? <p className="flex items-center gap-1 text-sm text-ok-700"><Icone nome="ok" />Todos os benefícios deste mês já estão marcados como pagos.</p> : (<>
+          <Cartao titulo="Exportar para o C6 Bank — Pix em massa (separados)" className="nao-imprimir mb-5">
+            {!recebedores.length ? <p className="flex items-center gap-1 text-sm text-ok-700"><Icone nome="ok" />Nenhum pagamento separado pendente neste mês (os da CAD recebem pela Flash).</p> : (<>
               <div className="flex flex-wrap items-end gap-3">
                 <form action="/dp/beneficios/c6" method="get" className="flex flex-wrap items-end gap-2">
                   <input type="hidden" name="mes" value={mes} />
@@ -189,7 +190,7 @@ export default async function Beneficios({ searchParams }: { searchParams: Promi
                     <Botao variante="secundario">Depois de enviar no C6: marcar esses Pix como enviados</Botao>
                   </FormAcao>)}
               </div>
-              <p className="mt-2 text-xs text-concreto-500">Modelo oficial do C6 (aba “PIX chave ou código”). Entram só os benefícios ainda não pagos de quem tem chave Pix. IDERES, FÊNIX, Mundial e A2 vão num Pix só para a empresa. Celular sai no formato +55; CPF só com números.</p>
+              <p className="mt-2 text-xs text-concreto-500">Modelo oficial do C6 (aba “PIX chave ou código”). Entram <b>só os separados</b>: IDERES, FÊNIX, Mundial e A2 (os da CAD já recebem pela Flash). Celular sai no formato +55; CPF só com números.</p>
               <details className="mt-2"><summary className="cursor-pointer text-sm font-semibold">Ver quem vai na planilha ({comChave.length}){semChave.length ? ` • ${semChave.length} sem chave Pix` : ''}</summary>
                 <div className="mt-2 grid gap-4 md:grid-cols-2">
                   <ul className="divide-y divide-concreto-100 text-sm">{comChave.map((r) => (

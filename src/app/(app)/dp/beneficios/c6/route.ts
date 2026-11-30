@@ -7,7 +7,9 @@ export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
 /** Exporta os benefícios do mês no modelo do C6 Bank (Pix em massa). Só quem tem chave e ainda não foi pago.
- *  Com `?escopo=separados`, traz só quem fica fora da Flash (terceirizados, parceiras e CAD-PJ). */
+ *  Padrão: SÓ quem está fora da Flash (terceirizados A2/IDERES/Mundial/Fênix e sem CNPJ).
+ *  Os da CAD já recebem pela Flash e não precisam de Pix aqui.
+ *  Para trazer todos (comportamento antigo), passe `?escopo=todos`. */
 export async function GET(req: Request) {
   const u = new URL(req.url);
   const mes = u.searchParams.get('mes') ?? '';
@@ -21,7 +23,7 @@ export async function GET(req: Request) {
   const { data: perfil } = await supabase.from('perfis').select('papel, ativo').eq('id', uid).single();
   if (!perfil?.ativo || !['admin', 'rh', 'financeiro'].includes(perfil.papel)) return NextResponse.json({ erro: 'sem permissão' }, { status: 403 });
 
-  const foraFlashApenas = escopo === 'separados';
+  const foraFlashApenas = escopo !== 'todos'; // padrão: só os separados
   const { recebedores } = await recebedoresBeneficios(supabase, mes, false, foraFlashApenas);
   const [a, m, d] = dataPg.split('-');
   const linhas = recebedores.filter((r) => r.chave).map((r) => ({
