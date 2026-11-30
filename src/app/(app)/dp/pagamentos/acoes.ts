@@ -6,6 +6,13 @@ import { type EstadoAcao, dinheiro, mensagemErro, numero, txt } from '@/lib/acoe
 
 const atualizar = (id?: string | null) => { revalidatePath('/dp/pagamentos'); if (id) revalidatePath(`/dp/pagamentos/${id}`); revalidatePath('/financeiro', 'layout'); revalidatePath('/dp/folha'); };
 
+/** Força recarregar os dados do pagamento — útil quando algo foi ajustado direto no banco. */
+export async function recarregarPagamento(_: EstadoAcao, f: FormData): Promise<EstadoAcao> {
+  const id = txt(f, 'id');
+  atualizar(id);
+  return { ok: 'Atualizado.' };
+}
+
 export async function criarPagamento(_: EstadoAcao, f: FormData): Promise<EstadoAcao> {
   const supabase = await criarClienteServidor();
   const { data: id, error } = await supabase.rpc('pagamento_criar_obra', {

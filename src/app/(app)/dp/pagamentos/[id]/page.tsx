@@ -8,7 +8,7 @@ import { BotaoImprimir } from '@/components/BotaoImprimir';
 import { Botao, FormAcao } from '@/components/formulario';
 import { reais } from '@/lib/dominio';
 import { data, dataHora, hojeISO } from '@/lib/formato';
-import { cancelarPagamento, fecharPagamento, gerarLinhas, quitarPagamento, reabrirPagamento, salvarItem } from '../acoes';
+import { cancelarPagamento, fecharPagamento, gerarLinhas, quitarPagamento, reabrirPagamento, recarregarPagamento, salvarItem } from '../acoes';
 import { BENEFICIO, CAT_PAG, STATUS_PAG, TIPO_PAG } from '../comum';
 import { Fechamentos, type PagResumo } from '../../folha/Fechamentos';
 import { FuncionariosPagamento } from '../FuncionariosPagamento';
@@ -96,7 +96,7 @@ export default async function Pagamento({ params, searchParams }: { params: Prom
       <p className="nao-imprimir mb-2 text-sm"><Link className="link" href="/dp/pagamentos">← Todos os pagamentos</Link></p>
       <Cabecalho titulo={nomeFiltro ? `${p.titulo} — obra ${nomeFiltro}` : p.titulo}
         sub={<span className="flex flex-wrap items-center gap-x-2 gap-y-1"><Selo cor={STATUS_PAG[p.status].cor}>{STATUS_PAG[p.status].rotulo}</Selo>{obraDoPag && <Selo cor="bg-sinal-50 text-sinal-700">só a obra {obraDoPag.codigo}</Selo>}<span>{TIPO_PAG[p.tipo]}</span><span aria-hidden>•</span><span>pagamento em <b className="font-semibold text-concreto-700">{data(p.data_pagamento)}</b></span>{p.periodo_inicio && p.periodo_fim && <><span aria-hidden>•</span><span>período de {data(p.periodo_inicio)} a {data(p.periodo_fim)}</span></>}</span>}
-        acoes={<div className="flex gap-2"><BaixarCSV nome={`pagamento-${p.data_pagamento}${nomeFiltro ? `-${nomeFiltro}` : ''}`} cabecalho={['Empresa', 'Funcionário', 'Item', 'Pagar a', 'Obra', 'Descrição', 'Valor']} linhas={csv} /><BotaoImprimir /></div>} />
+        acoes={<div className="flex gap-2"><FormAcao acao={recarregarPagamento}><input type="hidden" name="id" value={p.id} /><Botao variante="secundario" className="h-10 px-3 text-sm" title="Recarregar os dados do pagamento">↻ atualizar</Botao></FormAcao><BaixarCSV nome={`pagamento-${p.data_pagamento}${nomeFiltro ? `-${nomeFiltro}` : ''}`} cabecalho={['Empresa', 'Funcionário', 'Item', 'Pagar a', 'Obra', 'Descrição', 'Valor']} linhas={csv} /><BotaoImprimir /></div>} />
       <AbasDP atual="pag" v2 />
 
       {/* Etapas: onde este pagamento está e o que fazer agora */}
