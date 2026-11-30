@@ -1,0 +1,53 @@
+import { NextResponse } from 'next/server';
+import { criarClienteServidor } from '@/lib/supabase/server';
+import { xlsxSimples } from '@/lib/xlsx/simples';
+
+const fmtCpf = (s: string | null) => {
+  const n = (s ?? '').replace(/\D/g, '').padStart(11, '0');
+  return n.length === 11 ? `${n.slice(0, 3)}.${n.slice(3, 6)}.${n.slice(6, 9)}-${n.slice(9)}` : (s ?? '');
+};
+const reaisFlash = (v: number) => `R$${v.toFixed(2)}`;
+
+type L = { funcionario_id: string; tipo: string; valor_total: number;
+  funcionarios: { nome: string; cpf: string | null; empregadores: { cnpj: string | null } | null } | null };
+
+/** Exporta os benefícios da competência no modelo de pedido da Flash (CNPJ, Nome, CPF, Alimentação, Mobilidade). */
+export async function GET(req: Request) {
+  const u = new URL(req.url);
+  const mes = u.searchParams.get('mes') ?? '';
+  if (!/^\d{4}-\d{2}$/.test(mes)) return NextResponse.json({ erro: 'mês inválido' }, { status: 400 });
+
+  const supabase = await criarClienteServidor();
+  const { data: claims } = await supabase.auth.getClaims();
+  const uid = claims?.claims?.sub;
+  if (!uid) return NextResponse.redirect(new URL('/login', req.url));
+  const { data: perfil } = await supabase.from('perfis').select('papel, ativo').eq('id', uid).single();
+  if (!perfil?.ativo || !['admin', 'rh', 'financeiro'].includes(perfil.papel)) return NextResponse.json({ erro: 'sem permissão' }, { status: 403 });
+
+  const { data: comp } = await supabase.from('beneficio_competencias').select('id').gte('competencia', `${mes}-01`).lt('competencia', `${mes}-31`).maybeSingle();
+  if (!comp) return NextResponse.json({ erro: 'competência não encontrada' }, { status: 404 });
+
+  const { data: linhasRaw } = await supabase.from('beneficio_linhas')
+    .select('funcionario_id, tipo, valor_total, funcionarios(nome, cpf, empregadores(cnpj))').eq('competencia_id', comp.id);
+  const linhas = (linhasRaw ?? []) as unknown as L[];
+
+  const porFunc = new Map<string, { nome: string; cpf: string | null; cnpj: string | null; alim: number; mob: number }>();
+  for (const l of linhas) {
+    const f = l.funcionarios; if (!f) continue;
+    const p = porFunc.get(l.funcionario_id) ?? { nome: f.nome, cpf: f.cpf, cnpj: f.empregadores?.cnpj ?? null, alim: 0, mob: 0 };
+    if (l.tipo === 'alimentacao') p.alim += Number(l.valor_total);
+    if (l.tipo === 'passagem') p.mob += Number(l.valor_total);
+    porFunc.set(l.funcionario_id, p);
+  }
+  const rows = [...porFunc.values()]
+    .filter((p) => p.alim + p.mob > 0)
+    .sort((a, b) => a.nome.localeCompare(b.nome))
+    .map((p) => [p.cnpj ?? '', p.nome, fmtCpf(p.cpf), reaisFlash(p.alim), reaisFlash(p.mob)]);
+
+  const buf = await xlsxSimples('Flash', ['CNPJ', 'NOME COMPLETO', 'CPF', 'ALIMENTACAO E REFEICAO (R$)', 'MOBILIDADE EXCLUSIVO (R$)'], rows);
+  return new NextResponse(new Uint8Array(buf), { headers: {
+    'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    'Content-Disposition': `attachment; filename="pedido-beneficios-flash-${mes}.xlsx"`,
+    'Cache-Control': 'no-store',
+  } });
+}

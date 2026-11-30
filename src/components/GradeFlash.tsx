@@ -11,7 +11,6 @@ export type PessoaFlash = {
 };
 const tot = (dias: number, retro: number, faltas: number, qtd: number, unit: number) =>
   Math.round(Math.max(dias + retro - faltas, 0) * qtd * unit * 100) / 100;
-const br = (v: number) => v.toFixed(2).replace('.', ',');
 
 export function GradeFlash({ competenciaId, editavel, pessoas }: { competenciaId: string; editavel: boolean; pessoas: PessoaFlash[] }) {
   const [est, setEst] = useState<Record<string, { dias: number; faltas: number; estado?: 'salvando' | 'ok' | 'erro' }>>(
@@ -35,21 +34,10 @@ export function GradeFlash({ competenciaId, editavel, pessoas }: { competenciaId
     setEst((s) => ({ ...s, [id]: { ...s[id], estado: r?.erro ? 'erro' : 'ok' } }));
   };
 
-  const baixarCSV = () => {
-    const cab = ['CPF', 'Nome', 'Cargo', 'Empresa', 'Dias', 'Faltas', 'Alimentacao', 'Passagem', 'Total'];
-    const linhasCsv = linhas.map((l) => [l.cpf ?? '', l.nome, l.cargo, l.empresa, String(l.dias), String(l.faltas), br(l.alim), br(l.pass), br(l.total)]);
-    const csv = [cab, ...linhasCsv].map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(';')).join('\r\n');
-    const url = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' }));
-    const a = document.createElement('a'); a.href = url; a.download = 'beneficios-flash.csv'; a.click(); URL.revokeObjectURL(url);
-  };
-
   const inp = 'entrada w-16 px-2 py-1 text-right';
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-concreto-600">{linhas.length} funcionário(s). Digite os <b>dias</b>; as <b>faltas</b> já vêm preenchidas. Salva ao sair do campo.</p>
-        <button onClick={baixarCSV} className="rounded-md bg-concreto-800 px-3 py-2 text-sm font-semibold text-white">⬇ Baixar CSV (Flash)</button>
-      </div>
+      <p className="text-sm text-concreto-600">{linhas.length} funcionário(s). Digite os <b>dias</b>; as <b>faltas</b> já vêm preenchidas. Salva ao sair do campo.</p>
       <div className="overflow-x-auto rounded-lg border border-concreto-200 bg-superficie"><table className="tabela">
         <thead><tr>
           <th>Funcionário</th><th>CPF</th><th className="text-center">Dias</th><th className="text-center">Faltas</th>

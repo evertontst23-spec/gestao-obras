@@ -3,6 +3,7 @@ import { exigirPapel } from '@/lib/sessao';
 import { Cabecalho, Cartao, Selo, Vazio } from '@/components/ui';
 import { AbasDP, nomeMes } from '@/components/AbasDP';
 import { GradeFlash, type PessoaFlash } from '@/components/GradeFlash';
+import { hojeISO } from '@/lib/formato';
 
 export const metadata = { title: 'Benefícios — Flash' };
 
@@ -62,10 +63,12 @@ export default async function BeneficiosFlash({ searchParams }: { searchParams: 
         : !pessoas.length ? <Vazio>Nenhum funcionário com benefício nesta competência.</Vazio>
         : (
           <Cartao titulo={`${nomeMes(mes)} — ${pessoas.length} funcionário(s)`} className="mb-5"
-            acoes={<div className="flex items-center gap-2 text-sm">{!editavel && <Selo cor="bg-concreto-100 text-concreto-600">{comp.status === 'fechada' ? 'Fechada' : 'Somente leitura'}</Selo>}
-              {semCpf > 0 && <Selo cor="bg-atencao-100 text-atencao-800">{semCpf} sem CPF</Selo>}</div>}>
+            acoes={<div className="flex flex-wrap items-center gap-2 text-sm">{!editavel && <Selo cor="bg-concreto-100 text-concreto-600">{comp.status === 'fechada' ? 'Fechada' : 'Somente leitura'}</Selo>}
+              {semCpf > 0 && <Selo cor="bg-atencao-100 text-atencao-800">{semCpf} sem CPF</Selo>}
+              <a href={`/dp/beneficios/flash/export?mes=${mes}`} className="rounded-md bg-concreto-900 px-3 py-1.5 font-semibold text-white">⬇ Planilha Flash</a>
+              <a href={`/dp/beneficios/c6?mes=${mes}&data=${hojeISO()}`} className="rounded-md border border-concreto-300 px-3 py-1.5 font-semibold text-concreto-700 hover:bg-concreto-50">⬇ Planilha C6 (Pix)</a></div>}>
             <GradeFlash competenciaId={comp.id} editavel={!!editavel} pessoas={pessoas} />
-            <p className="mt-3 text-xs text-concreto-500">Total = (dias + retroativo − faltas) × valor por dia, para alimentação e passagem. Os valores por dia vêm do cadastro de cada funcionário. O CSV sai com CPF, dias, faltas e os totais para subir na Flash.</p>
+            <p className="mt-3 text-xs text-concreto-500">Total = (dias + retroativo − faltas) × valor por dia, para alimentação e passagem. A <b>Planilha Flash</b> sai no modelo de pedido deles (CNPJ, Nome, CPF, Alimentação, Mobilidade) só com quem tem valor &gt; 0. A <b>Planilha C6</b> gera o Pix em massa de quem tem chave.</p>
           </Cartao>)}
     </>
   );
