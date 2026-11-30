@@ -37,7 +37,7 @@ export function GradeFlash({ competenciaId, editavel, pessoas }: { competenciaId
   const inp = 'entrada w-16 px-2 py-1 text-right';
   return (
     <div className="space-y-3">
-      <p className="text-sm text-concreto-600">{linhas.length} funcionário(s). Digite os <b>dias</b>; as <b>faltas</b> já vêm preenchidas. Salva ao sair do campo.</p>
+      <p className="text-sm text-concreto-600">Digite os <b>dias</b>; as <b>faltas</b> já vêm preenchidas. Salva ao sair do campo.</p>
       <div className="overflow-x-auto rounded-lg border border-concreto-200 bg-superficie"><table className="tabela">
         <thead><tr>
           <th>Funcionário</th><th>CPF</th><th className="text-center">Dias</th><th className="text-center">Faltas</th>
