@@ -12,7 +12,7 @@ const fmtCpf = (s: string | null) => {
 const reaisFlash = (v: number) => `R$${v.toFixed(2)}`;
 
 type L = { funcionario_id: string; tipo: string; valor_total: number;
-  funcionarios: { nome: string; cpf: string | null; ativo: boolean; data_demissao: string | null; empregadores: { cnpj: string | null } | null } | null };
+  funcionarios: { nome: string; cpf: string | null; ativo: boolean; data_demissao: string | null; beneficio_pelo_c6: boolean; empregadores: { cnpj: string | null } | null } | null };
 
 /** Exporta os benefícios da competência no modelo de pedido da Flash (CNPJ, Nome, CPF, Alimentação, Mobilidade). */
 export async function GET(req: Request) {
@@ -32,13 +32,14 @@ export async function GET(req: Request) {
   const primeiroDiaComp = comp.competencia?.slice(0, 10) ?? '';
 
   const { data: linhasRaw } = await supabase.from('beneficio_linhas')
-    .select('funcionario_id, tipo, valor_total, funcionarios(nome, cpf, ativo, data_demissao, empregadores(cnpj))').eq('competencia_id', comp.id);
+    .select('funcionario_id, tipo, valor_total, funcionarios(nome, cpf, ativo, data_demissao, beneficio_pelo_c6, empregadores(cnpj))').eq('competencia_id', comp.id);
   const linhas = (linhasRaw ?? []) as unknown as L[];
 
   const porFunc = new Map<string, { nome: string; cpf: string | null; cnpj: string | null; alim: number; mob: number }>();
   for (const l of linhas) {
     const f = l.funcionarios; if (!f) continue;
     if (!f.ativo && f.data_demissao && primeiroDiaComp && f.data_demissao < primeiroDiaComp) continue;
+    if (f.beneficio_pelo_c6) continue; // marcado para pagar pelo C6 fora da Flash
     const p = porFunc.get(l.funcionario_id) ?? { nome: f.nome, cpf: f.cpf, cnpj: f.empregadores?.cnpj ?? null, alim: 0, mob: 0 };
     if (l.tipo === 'alimentacao') p.alim += Number(l.valor_total);
     if (l.tipo === 'passagem') p.mob += Number(l.valor_total);

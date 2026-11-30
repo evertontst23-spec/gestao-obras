@@ -10,7 +10,7 @@ import { hojeISO } from '@/lib/formato';
 export const metadata = { title: 'Benefícios — Flash' };
 
 type Linha = { id: number; funcionario_id: string; tipo: string; valor_total: number; valor_pago: number; pago_em: string | null; dias: number; dias_retroativos: number; dias_desconto: number; qtd_dia: number; valor_unitario: number;
-  funcionarios: { nome: string; cpf: string | null; pix: string | null; ativo: boolean; data_demissao: string | null; funcoes: { nome: string } | null;
+  funcionarios: { nome: string; cpf: string | null; pix: string | null; data_admissao: string; ativo: boolean; data_demissao: string | null; beneficio_pelo_c6: boolean; funcoes: { nome: string } | null;
     empregadores: { nome: string; cnpj: string | null; pix: string | null; beneficios_via_empresa: boolean } | null } | null };
 
 const totPessoa = (p: PessoaFlash) => {
@@ -27,7 +27,7 @@ export default async function BeneficiosFlash({ searchParams }: { searchParams: 
   const mes = sp.mes && /^\d{4}-\d{2}$/.test(sp.mes) ? sp.mes : (comps?.[0]?.competencia?.slice(0, 7) ?? '');
   const comp = (comps ?? []).find((c) => c.competencia.slice(0, 7) === mes);
   const { data: linhasRaw } = comp
-    ? await supabase.from('beneficio_linhas').select('id, funcionario_id, tipo, valor_total, valor_pago, pago_em, dias, dias_retroativos, dias_desconto, qtd_dia, valor_unitario, funcionarios(nome, cpf, pix, ativo, data_demissao, funcoes(nome), empregadores(nome, cnpj, pix, beneficios_via_empresa))').eq('competencia_id', comp.id)
+    ? await supabase.from('beneficio_linhas').select('id, funcionario_id, tipo, valor_total, valor_pago, pago_em, dias, dias_retroativos, dias_desconto, qtd_dia, valor_unitario, funcionarios(nome, cpf, pix, data_admissao, ativo, data_demissao, beneficio_pelo_c6, funcoes(nome), empregadores(nome, cnpj, pix, beneficios_via_empresa))').eq('competencia_id', comp.id)
     : { data: [] };
   const linhas = (linhasRaw ?? []) as unknown as Linha[];
 
@@ -35,10 +35,18 @@ export default async function BeneficiosFlash({ searchParams }: { searchParams: 
   const primeiroDiaComp = comp?.competencia?.slice(0, 10) ?? '';
   const cadPorFunc = new Map<string, PessoaFlash>();
   const sepPorFunc = new Map<string, LinhaSeparada>();
+  // Admissão a partir desta data = colaborador "novo" na Flash (provavelmente
+  // ainda não cadastrado no portal). Primeiro dia da competência ou 15 dias
+  // antes dela, o que for mais recente.
+  const limiteNovo = primeiroDiaComp
+    ? new Date(new Date(primeiroDiaComp).getTime() - 15 * 86400000).toISOString().slice(0, 10)
+    : '';
+  const cadNovos = new Map<string, string>(); // func_id → data_admissao (dos novos CAD)
   for (const l of linhas) {
     const f = l.funcionarios; if (!f) continue;
     if (!f.ativo && f.data_demissao && primeiroDiaComp && f.data_demissao < primeiroDiaComp) continue;
-    const temCnpj = !!f.empregadores?.cnpj;
+    // Vai para Flash só se o empregador tem CNPJ E o funcionário não está marcado para pagar pelo C6.
+    const temCnpj = !!f.empregadores?.cnpj && !f.beneficio_pelo_c6;
     if (temCnpj) {
       const p = cadPorFunc.get(l.funcionario_id) ?? {
         func_id: l.funcionario_id, nome: f.nome, cpf: f.cpf, cargo: f.funcoes?.nome ?? '', empresa: f.empregadores?.nome ?? '',
@@ -49,11 +57,14 @@ export default async function BeneficiosFlash({ searchParams }: { searchParams: 
       if (l.tipo === 'alimentacao') { p.retroAlim = Number(l.dias_retroativos); p.qtdAlim = Number(l.qtd_dia); p.unitAlim = Number(l.valor_unitario); }
       if (l.tipo === 'passagem') { p.retroPass = Number(l.dias_retroativos); p.qtdPass = Number(l.qtd_dia); p.unitPass = Number(l.valor_unitario); }
       cadPorFunc.set(l.funcionario_id, p);
+      if (limiteNovo && f.data_admissao && f.data_admissao >= limiteNovo) cadNovos.set(l.funcionario_id, f.data_admissao);
     } else {
+      // Se o funcionário foi marcado "beneficio_pelo_c6", o Pix vai direto pra ele, não pra empresa.
+      const viaEmp = !!f.empregadores?.beneficios_via_empresa && !f.beneficio_pelo_c6;
       const s = sepPorFunc.get(l.funcionario_id) ?? {
         func_id: l.funcionario_id, nome: f.nome, empresa: f.empregadores?.nome ?? 'Sem empresa',
         alim: 0, pass: 0, pix: f.pix, pixEmpresa: f.empregadores?.pix ?? null,
-        viaEmpresa: !!f.empregadores?.beneficios_via_empresa,
+        viaEmpresa: viaEmp,
         linhasIds: [], linhasPagasIds: [], pagoEm: null,
       };
       if (l.tipo === 'alimentacao') s.alim = Math.round((s.alim + Number(l.valor_total)) * 100) / 100;
@@ -112,6 +123,16 @@ export default async function BeneficiosFlash({ searchParams }: { searchParams: 
                 {!editavel && <Selo cor="bg-concreto-100 text-concreto-600">{comp.status === 'fechada' ? 'Fechada' : 'Somente leitura'}</Selo>}
                 {semCpf > 0 && <Selo cor="bg-atencao-100 text-atencao-800">{semCpf} sem CPF</Selo>}
                 <a href={`/dp/beneficios/flash/export?mes=${mes}`} className="rounded-md bg-concreto-900 px-3 py-1.5 font-semibold text-white">⬇ Planilha Flash</a></div>}>
+              {cadNovos.size > 0 && (
+                <div className="mb-3 rounded-md border border-atencao-200 bg-atencao-50 px-3 py-2 text-sm text-atencao-800">
+                  <b>⚠ Antes de subir a planilha:</b> cadastre {cadNovos.size === 1 ? 'este colaborador recém-admitido' : 'estes colaboradores recém-admitidos'} no portal da Flash (senão a planilha é rejeitada com &quot;colaborador não encontrado&quot;):
+                  <ul className="mt-1 list-inside list-disc">
+                    {pessoasCad.filter((p) => cadNovos.has(p.func_id)).sort((a, b) => a.nome.localeCompare(b.nome)).map((p) => {
+                      const dt = cadNovos.get(p.func_id)!; const [a, m, d] = dt.split('-');
+                      return <li key={p.func_id}><b>{p.nome}</b> — CPF {p.cpf ?? '(sem CPF)'} — admitido em {d}/{m}/{a}</li>;
+                    })}
+                  </ul>
+                </div>)}
               <GradeFlash competenciaId={comp.id} editavel={!!editavel} pessoas={pessoasCad} />
             </Cartao>)}
 
