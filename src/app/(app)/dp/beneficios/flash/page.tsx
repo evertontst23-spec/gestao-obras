@@ -26,9 +26,9 @@ export default async function BeneficiosFlash({ searchParams }: { searchParams: 
   const { data: comps } = await supabase.from('beneficio_competencias').select('*').order('competencia', { ascending: false });
   const mes = sp.mes && /^\d{4}-\d{2}$/.test(sp.mes) ? sp.mes : (comps?.[0]?.competencia?.slice(0, 7) ?? '');
   const comp = (comps ?? []).find((c) => c.competencia.slice(0, 7) === mes);
-  const { data: linhasRaw } = comp
+  const { data: linhasRaw, error: linhasErr } = comp
     ? await supabase.from('beneficio_linhas').select('id, funcionario_id, tipo, valor_total, valor_pago, pago_em, dias, dias_retroativos, dias_desconto, qtd_dia, valor_unitario, funcionarios(nome, cpf, pix, data_admissao, ativo, data_demissao, beneficio_pelo_c6, funcoes(nome), empregadores(nome, cnpj, pix, beneficios_via_empresa))').eq('competencia_id', comp.id)
-    : { data: [] };
+    : { data: [], error: null };
   const linhas = (linhasRaw ?? []) as unknown as Linha[];
 
   // Divide em dois grupos: pessoalCad (tem CNPJ) e separados (não tem).
@@ -109,8 +109,12 @@ export default async function BeneficiosFlash({ searchParams }: { searchParams: 
               {nomeMes(c.competencia.slice(0, 7))}{c.status === 'fechada' && ' 🔒'}</Link>))}
         </div>)}
 
+      {linhasErr && (
+        <div className="mb-4 rounded-md border border-atraso-200 bg-atraso-50 px-4 py-3 text-sm text-atraso-800">
+          <b>Erro ao carregar os benefícios:</b> {linhasErr.message}. Tente recarregar a página (Ctrl+Shift+R).
+        </div>)}
       {!comp ? <Vazio>Nenhuma competência de benefícios. Crie o mês na aba “Por obra / Pix”.</Vazio>
-        : (pessoasCad.length + separados.length) === 0 ? <Vazio>Nenhum funcionário com benefício nesta competência.</Vazio>
+        : (pessoasCad.length + separados.length) === 0 ? <Vazio>{linhasErr ? 'Não foi possível carregar os benefícios — veja o erro acima.' : 'Nenhum funcionário com benefício nesta competência.'}</Vazio>
         : (<>
           {/* Cartão 1: Pessoal da CAD → planilha Flash */}
           {pessoasCad.length > 0 && (
