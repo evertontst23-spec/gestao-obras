@@ -41,10 +41,13 @@ export async function GET(req: Request) {
     if (l.tipo === 'passagem') p.mob += Number(l.valor_total);
     porFunc.set(l.funcionario_id, p);
   }
+  // Só entra na planilha Flash quem tem CNPJ do empregador (pessoal próprio) e CPF.
+  // Terceirizados (IDERES/Fênix) e parceiras (A2/Mundial) recebem benefícios pela
+  // empresa deles, não pela Flash da CAD: sem CNPJ válido aqui, a Flash rejeita a linha.
   const rows = [...porFunc.values()]
-    .filter((p) => p.alim + p.mob > 0)
+    .filter((p) => p.alim + p.mob > 0 && !!p.cnpj && !!p.cpf)
     .sort((a, b) => a.nome.localeCompare(b.nome))
-    .map((p) => [p.cnpj ?? '', p.nome, fmtCpf(p.cpf), reaisFlash(p.alim), reaisFlash(p.mob)]);
+    .map((p) => [p.cnpj!, p.nome, fmtCpf(p.cpf), reaisFlash(p.alim), reaisFlash(p.mob)]);
 
   const buf = await xlsxSimples('Flash', ['CNPJ', 'NOME COMPLETO', 'CPF', 'ALIMENTACAO E REFEICAO (R$)', 'MOBILIDADE EXCLUSIVO (R$)'], rows);
   return new NextResponse(new Uint8Array(buf), { headers: {
