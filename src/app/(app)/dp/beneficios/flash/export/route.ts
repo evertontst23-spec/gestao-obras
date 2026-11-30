@@ -2,6 +2,9 @@ import { NextResponse } from 'next/server';
 import { criarClienteServidor } from '@/lib/supabase/server';
 import { xlsxSimples } from '@/lib/xlsx/simples';
 
+export const dynamic = 'force-dynamic';
+export const revalidate = 0;
+
 const fmtCpf = (s: string | null) => {
   const n = (s ?? '').replace(/\D/g, '').padStart(11, '0');
   return n.length === 11 ? `${n.slice(0, 3)}.${n.slice(3, 6)}.${n.slice(6, 9)}-${n.slice(9)}` : (s ?? '');
@@ -52,7 +55,7 @@ export async function GET(req: Request) {
   const buf = await xlsxSimples('Flash', ['CNPJ', 'NOME COMPLETO', 'CPF', 'ALIMENTACAO E REFEICAO (R$)', 'MOBILIDADE EXCLUSIVO (R$)'], rows);
   return new NextResponse(new Uint8Array(buf), { headers: {
     'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-    'Content-Disposition': `attachment; filename="pedido-beneficios-flash-${mes}.xlsx"`,
-    'Cache-Control': 'no-store',
+    'Content-Disposition': `attachment; filename="pedido-beneficios-flash-${mes}-${rows.length}pessoas.xlsx"`,
+    'Cache-Control': 'no-store, no-cache, must-revalidate, max-age=0',
   } });
 }
