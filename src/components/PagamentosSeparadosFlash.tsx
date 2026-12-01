@@ -25,27 +25,9 @@ export function PagamentosSeparadosFlash({ linhas }: { linhas: LinhaSeparada[] }
     g.push(l); grupos.set(l.empresa, g);
   }
   const ordenado = [...grupos.entries()].sort((a, b) => a[0].localeCompare(b[0]));
-  const totGeral = linhas.reduce((s, l) => s + total(l), 0);
-  const pendentes = linhas.filter((l) => !l.pagoEm).reduce((s, l) => s + total(l), 0);
 
   return (
-    <div className="space-y-5">
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <div className="rounded-lg border border-concreto-200 bg-elevada p-3">
-          <div className="text-xs font-medium text-concreto-500">Total do grupo</div>
-          <div className="mt-1 font-mono text-xl font-bold text-concreto-900">{reais(totGeral)}</div>
-          <div className="mt-0.5 text-xs text-concreto-500">{linhas.length} pessoa(s), {grupos.size} empresa(s)</div>
-        </div>
-        <div className="rounded-lg border border-atencao-200 bg-atencao-50 p-3">
-          <div className="text-xs font-medium text-atencao-800">A pagar ainda</div>
-          <div className="mt-1 font-mono text-xl font-bold text-atencao-800">{reais(pendentes)}</div>
-        </div>
-        <div className="rounded-lg border border-ok-200 bg-ok-50 p-3">
-          <div className="text-xs font-medium text-ok-700">Já pago</div>
-          <div className="mt-1 font-mono text-xl font-bold text-ok-700">{reais(totGeral - pendentes)}</div>
-        </div>
-      </div>
-
+    <div className="space-y-4">
       {ordenado.map(([empresa, pessoas]) => {
         const totEmp = pessoas.reduce((s, l) => s + total(l), 0);
         return (

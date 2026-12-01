@@ -7,7 +7,7 @@ import { GradeFlash, type PessoaFlash } from '@/components/GradeFlash';
 import { PagamentosSeparadosFlash, type LinhaSeparada } from '@/components/PagamentosSeparadosFlash';
 import { reais } from '@/lib/dominio';
 import { hojeISO } from '@/lib/formato';
-import { marcarPagoBeneficio } from '../acoes';
+import { marcarExportadosPagos, marcarPagoBeneficio } from '../acoes';
 
 export const metadata = { title: 'Benefícios — Flash' };
 
@@ -103,6 +103,24 @@ export default async function BeneficiosFlash({ searchParams }: { searchParams: 
   const totSep = separados.reduce((s, l) => s + l.alim + l.pass, 0);
   const totSepPago = separados.filter((s) => !s.linhasIds.length).reduce((s, l) => s + l.alim + l.pass, 0);
   const totSepPendente = Math.round((totSep - totSepPago) * 100) / 100;
+  // Ids agregados para o botão em massa dos separados. Divide por destino (empresa / funcionário),
+  // porque beneficio_marcar_pago precisa saber para quem o Pix foi.
+  const sepPendentesEmp: number[] = []; const sepPendentesFunc: number[] = [];
+  const sepPagasEmp: number[] = []; const sepPagasFunc: number[] = [];
+  for (const s of separados) {
+    (s.viaEmpresa ? sepPendentesEmp : sepPendentesFunc).push(...s.linhasIds);
+    (s.viaEmpresa ? sepPagasEmp : sepPagasFunc).push(...s.linhasPagasIds);
+  }
+  const sepTudoPago = sepPendentesEmp.length + sepPendentesFunc.length === 0 && sepPagasEmp.length + sepPagasFunc.length > 0;
+
+  // data em que a Flash / C6 foi marcada como paga (pega a mais recente das linhas pagas)
+  const dataPagoCad = linhas
+    .filter((l) => l.pago_em && l.funcionarios?.empregadores?.cnpj && !l.funcionarios?.beneficio_pelo_c6)
+    .map((l) => l.pago_em!).sort().at(-1);
+  const dataPagoSep = linhas
+    .filter((l) => l.pago_em && (!l.funcionarios?.empregadores?.cnpj || l.funcionarios?.beneficio_pelo_c6))
+    .map((l) => l.pago_em!).sort().at(-1);
+  const dataBR = (iso: string) => { const d = new Date(iso); return `${String(d.getDate()).padStart(2,'0')}/${String(d.getMonth()+1).padStart(2,'0')}`; };
 
   const subaba = (ativo: boolean) => `whitespace-nowrap rounded-full px-3.5 py-1.5 text-sm font-semibold ${ativo ? 'bg-concreto-900 text-white' : 'text-concreto-600 hover:bg-concreto-100'}`;
   const chip = (ativo: boolean) => `rounded-full px-3.5 py-1.5 text-sm font-semibold ${ativo ? 'bg-concreto-900 text-white shadow-sm' : 'text-concreto-600 hover:bg-concreto-100 hover:text-concreto-900'}`;
@@ -130,17 +148,47 @@ export default async function BeneficiosFlash({ searchParams }: { searchParams: 
       {!comp ? <Vazio>Nenhuma competência de benefícios. Crie o mês na aba “Por obra / Pix”.</Vazio>
         : (pessoasCad.length + separados.length) === 0 ? <Vazio>{linhasErr ? 'Não foi possível carregar os benefícios — veja o erro acima.' : 'Nenhum funcionário com benefício nesta competência.'}</Vazio>
         : (<>
+          {/* Painel de status compacto no topo */}
+          <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {pessoasCad.length > 0 && (
+              <div className={`rounded-xl border p-4 ${cadTudoPago ? 'border-ok-200 bg-ok-50/50' : 'border-concreto-200 bg-superficie'}`}>
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <div className="text-xs font-semibold uppercase tracking-wide text-concreto-500">Flash — Pessoal CAD</div>
+                    <div className="mt-1 font-mono text-2xl font-bold text-concreto-900">{reais(totCad)}</div>
+                    <div className="text-xs text-concreto-500">{pessoasCad.length} pessoa(s)</div>
+                  </div>
+                  <div className="text-right">
+                    {cadTudoPago
+                      ? <span className="inline-flex items-center gap-1 rounded-full bg-ok-500/10 px-2.5 py-1 text-xs font-semibold text-ok-700">✓ pago{dataPagoCad ? ` em ${dataBR(dataPagoCad)}` : ''}</span>
+                      : totCadPendente < totCad
+                        ? <span className="inline-flex items-center gap-1 rounded-full bg-atencao-100 px-2.5 py-1 text-xs font-semibold text-atencao-800">a pagar {reais(totCadPendente)}</span>
+                        : <span className="inline-flex items-center gap-1 rounded-full bg-concreto-100 px-2.5 py-1 text-xs font-semibold text-concreto-600">a pagar</span>}
+                  </div>
+                </div>
+              </div>)}
+            {separados.length > 0 && (
+              <div className={`rounded-xl border p-4 ${sepTudoPago ? 'border-ok-200 bg-ok-50/50' : 'border-concreto-200 bg-superficie'}`}>
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <div className="text-xs font-semibold uppercase tracking-wide text-concreto-500">C6 — Separados</div>
+                    <div className="mt-1 font-mono text-2xl font-bold text-concreto-900">{reais(totSep)}</div>
+                    <div className="text-xs text-concreto-500">{separados.length} pessoa(s)</div>
+                  </div>
+                  <div className="text-right">
+                    {sepTudoPago
+                      ? <span className="inline-flex items-center gap-1 rounded-full bg-ok-500/10 px-2.5 py-1 text-xs font-semibold text-ok-700">✓ pago{dataPagoSep ? ` em ${dataBR(dataPagoSep)}` : ''}</span>
+                      : totSepPendente < totSep
+                        ? <span className="inline-flex items-center gap-1 rounded-full bg-atencao-100 px-2.5 py-1 text-xs font-semibold text-atencao-800">a pagar {reais(totSepPendente)}</span>
+                        : <span className="inline-flex items-center gap-1 rounded-full bg-concreto-100 px-2.5 py-1 text-xs font-semibold text-concreto-600">a pagar</span>}
+                  </div>
+                </div>
+              </div>)}
+          </div>
+
           {/* Cartão 1: Pessoal da CAD → planilha Flash */}
           {pessoasCad.length > 0 && (
-            <Cartao
-              titulo={<span className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                <span>Pessoal CAD → Flash</span>
-                <span className="text-sm font-normal text-concreto-500">{pessoasCad.length} pessoa(s) · <b className="font-mono text-concreto-900">{reais(totCad)}</b> · {cadTudoPago
-                  ? <span className="text-ok-700">tudo pago ✓</span>
-                  : totCadPendente < totCad
-                    ? <span className="text-atencao-700">a pagar <b className="font-mono">{reais(totCadPendente)}</b></span>
-                    : <span className="text-concreto-500">a pagar</span>}</span></span>}
-              className="mb-5"
+            <Cartao titulo="Pessoal CAD — vai pela Flash" className="mb-5"
               acoes={<div className="flex flex-wrap items-center gap-2 text-sm">
                 {!editavel && <Selo cor="bg-concreto-100 text-concreto-600">{comp.status === 'fechada' ? 'Fechada' : 'Somente leitura'}</Selo>}
                 {semCpf > 0 && <Selo cor="bg-atencao-100 text-atencao-800">{semCpf} sem CPF</Selo>}
@@ -159,7 +207,7 @@ export default async function BeneficiosFlash({ searchParams }: { searchParams: 
                     <Botao variante="secundario" className="h-auto px-3 py-1.5 text-sm">↩ desfazer baixa</Botao>
                   </FormAcao>
                 ) : null}</div>}>
-              {cadNovos.size > 0 && (
+              {!cadTudoPago && cadNovos.size > 0 && (
                 <div className="mb-3 rounded-md border border-atencao-200 bg-atencao-50 px-3 py-2 text-sm text-atencao-800">
                   <b>⚠ Antes de subir a planilha:</b> cadastre {cadNovos.size === 1 ? 'este colaborador recém-admitido' : 'estes colaboradores recém-admitidos'} no portal da Flash (senão a planilha é rejeitada com &quot;colaborador não encontrado&quot;):
                   <ul className="mt-1 list-inside list-disc">
@@ -174,16 +222,23 @@ export default async function BeneficiosFlash({ searchParams }: { searchParams: 
 
           {/* Cartão 2: Separados → C6 */}
           {separados.length > 0 && (
-            <Cartao
-              titulo={<span className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                <span>Separados → C6 (Pix)</span>
-                <span className="text-sm font-normal text-concreto-500">{separados.length} pessoa(s) · <b className="font-mono text-concreto-900">{reais(totSep)}</b> · {totSepPendente > 0
-                  ? <span className="text-atencao-700">a pagar <b className="font-mono">{reais(totSepPendente)}</b></span>
-                  : <span className="text-ok-700">tudo pago ✓</span>}</span></span>}
-              className="mb-5"
+            <Cartao titulo="Separados — vão pelo C6 (Pix)" className="mb-5"
               acoes={<div className="flex flex-wrap items-center gap-2 text-sm">
-                <a href={`/dp/beneficios/c6?mes=${mes}&data=${hojeISO()}&escopo=separados`} className="rounded-md bg-concreto-900 px-3 py-1.5 font-semibold text-white">⬇ Planilha C6 (Pix)</a></div>}>
-              <p className="mb-4 text-sm text-concreto-600">Terceirizados (IDERES, Fênix), parceiras (A2, Mundial) e CAD-PJ. Suba a planilha do C6 no app do banco pra pagar todos de uma vez, ou use o Pix de cada linha. Clique em <b>✓ já paguei</b> quando confirmar.</p>
+                <a href={`/dp/beneficios/c6?mes=${mes}&data=${hojeISO()}&escopo=separados`} className="rounded-md bg-concreto-900 px-3 py-1.5 font-semibold text-white">⬇ Planilha C6 (Pix)</a>
+                {sepPendentesEmp.length + sepPendentesFunc.length > 0 ? (
+                  <FormAcao acao={marcarExportadosPagos}>
+                    <input type="hidden" name="linhas_emp" value={sepPendentesEmp.join(',')} />
+                    <input type="hidden" name="linhas_func" value={sepPendentesFunc.join(',')} />
+                    <Botao variante="sucesso" className="h-auto px-3 py-1.5 text-sm">✓ C6 pago</Botao>
+                  </FormAcao>
+                ) : sepTudoPago ? (
+                  <FormAcao acao={marcarPagoBeneficio}>
+                    <input type="hidden" name="linhas" value={[...sepPagasEmp, ...sepPagasFunc].join(',')} />
+                    <input type="hidden" name="pago" value="0" />
+                    <Botao variante="secundario" className="h-auto px-3 py-1.5 text-sm">↩ desfazer baixa</Botao>
+                  </FormAcao>
+                ) : null}</div>}>
+              {!sepTudoPago && <p className="mb-4 text-sm text-concreto-600">Terceirizados (IDERES, Fênix), parceiras (A2, Mundial) e CAD-PJ. Suba a planilha no C6 ou use o Pix de cada linha, e depois clique em <b>✓ C6 pago</b> aqui em cima, ou marque linha por linha com <b>✓ já paguei</b>.</p>}
               <PagamentosSeparadosFlash linhas={separados} />
             </Cartao>)}
         </>)}
