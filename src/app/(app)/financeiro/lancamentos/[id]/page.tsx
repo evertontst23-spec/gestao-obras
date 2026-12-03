@@ -52,6 +52,11 @@ export default async function Lancamento({ params }: { params: Promise<{ id: str
             {urlComp && <Info rotulo="Comprovante de pagamento"><a className="link" href={urlComp} target="_blank">Abrir comprovante</a>
               <div className="text-xs text-concreto-500">anexado em {dataHora(l.comprovante_em)}</div></Info>}
           </div>
+          {l.observacoes && (
+            <div className="mt-5 border-t border-concreto-200 pt-4">
+              <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-concreto-500">Detalhes do lançamento</div>
+              <div className="whitespace-pre-wrap text-sm text-concreto-800">{l.observacoes}</div>
+            </div>)}
         </Cartao>
         {l.status === 'liquidado' && (
           <Cartao titulo={l.comprovante_caminho ? 'Trocar comprovante de pagamento' : 'Anexar comprovante de pagamento'} className={`h-fit ${l.comprovante_caminho ? '' : 'border-2 border-sinal-500'}`}>
