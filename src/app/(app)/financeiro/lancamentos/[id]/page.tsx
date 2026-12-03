@@ -52,7 +52,35 @@ export default async function Lancamento({ params }: { params: Promise<{ id: str
             {urlComp && <Info rotulo="Comprovante de pagamento"><a className="link" href={urlComp} target="_blank">Abrir comprovante</a>
               <div className="text-xs text-concreto-500">anexado em {dataHora(l.comprovante_em)}</div></Info>}
           </div>
-          {l.observacoes && (
+          {Array.isArray(l.itens) && l.itens.length > 0 && (
+            <div className="mt-5 border-t border-concreto-200 pt-4">
+              <div className="mb-3 text-xs font-semibold uppercase tracking-wide text-concreto-500">O que compõe este valor — {l.itens.length} ite{l.itens.length === 1 ? 'm' : 'ns'}</div>
+              <div className="overflow-x-auto rounded-md border border-concreto-200">
+                <table className="tabela text-sm">
+                  <thead><tr>
+                    <th>Data</th><th>Item</th><th className="text-right">Qtd</th>
+                    <th className="text-right">Valor</th><th>Forma</th><th>Recebedor</th>
+                  </tr></thead>
+                  <tbody>
+                    {(l.itens as Array<{ data?: string; item?: string; quantidade?: number; valor?: number; forma?: string; recebedor?: string | null }>).map((it, i) => (
+                      <tr key={i}>
+                        <td className="whitespace-nowrap text-xs">{it.data ? data(it.data) : '—'}</td>
+                        <td>{it.item ?? '—'}</td>
+                        <td className="text-right font-mono text-xs">{it.quantidade ?? '—'}</td>
+                        <td className="text-right font-mono">{reais(Number(it.valor ?? 0))}</td>
+                        <td className="text-xs">{it.forma ?? '—'}</td>
+                        <td className="text-xs">{it.recebedor ?? '—'}</td>
+                      </tr>))}
+                    <tr className="bg-concreto-50 font-semibold">
+                      <td colSpan={3}>Total</td>
+                      <td className="text-right font-mono">{reais((l.itens as Array<{ valor?: number }>).reduce((s, it) => s + Number(it.valor ?? 0), 0))}</td>
+                      <td colSpan={2}></td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>)}
+          {l.observacoes && !(Array.isArray(l.itens) && l.itens.length > 0) && (
             <div className="mt-5 border-t border-concreto-200 pt-4">
               <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-concreto-500">Detalhes do lançamento</div>
               <div className="whitespace-pre-wrap text-sm text-concreto-800">{l.observacoes}</div>
