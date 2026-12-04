@@ -91,6 +91,12 @@ export default async function Pagamento({ params, searchParams }: { params: Prom
   const passo = st === 'rascunho' ? 0 : st === 'fechado' ? 2 : st === 'pago' ? 4 : -1;
   const PASSOS = ['Conferir os valores', 'Fechar e lançar no financeiro', 'Fazer os Pix (planilha do C6)', 'Dar baixa'];
   const c6 = itens.length ? <ExportarC6Pagamento supabase={supabase} pagamentoId={p.id} /> : null;
+  // Comprovante do lote: pega o primeiro lançamento liquidado que tenha comprovante
+  // e gera um signed URL para o usuário conseguir abrir direto da tela do pagamento.
+  const lancComComp = (lancs ?? []).find((l) => (l as unknown as { comprovante_caminho: string | null }).comprovante_caminho) as unknown as { id: string; numero: number; comprovante_caminho: string } | undefined;
+  const urlComprovante = lancComComp
+    ? (await supabase.storage.from('anexos').createSignedUrl(lancComComp.comprovante_caminho, 3600)).data?.signedUrl ?? null
+    : null;
   return (
     <>
       <p className="nao-imprimir mb-2 text-sm"><Link className="link" href="/dp/pagamentos">← Todos os pagamentos</Link></p>
@@ -222,6 +228,11 @@ export default async function Pagamento({ params, searchParams }: { params: Prom
 
       {(st === 'fechado' || st === 'pago') && rh && lancs && lancs.length > 0 && (
         <Cartao titulo="Comprovante do pagamento (em massa)" className="nao-imprimir mt-5">
+          {urlComprovante && lancComComp && (
+            <div className="mb-3 flex flex-wrap items-center gap-3 rounded-md border border-ok-200 bg-ok-50 px-3 py-2 text-sm">
+              <span className="text-ok-800">📎 <b>Comprovante anexado</b> — ligado ao lançamento <Link className="link" href={`/financeiro/lancamentos/${lancComComp.id}`}>L-{String(lancComComp.numero).padStart(5, '0')}</Link></span>
+              <a href={urlComprovante} target="_blank" rel="noopener noreferrer" className="rounded-md border border-ok-500 bg-ok-500 px-3 py-1 text-sm font-semibold text-white hover:bg-ok-600">Abrir comprovante</a>
+            </div>)}
           <ComprovanteMassaPagamento id={p.id} temComprovante={lancs.some((l) => (l as unknown as { comprovante_caminho: string | null }).comprovante_caminho)} />
           <p className="mt-2 text-xs text-concreto-500">Anexa o mesmo comprovante em todas as {lancs.length} conta(s) a pagar que este pagamento gerou no financeiro. Para trocar o comprovante de uma conta específica, abra ela no financeiro.</p>
         </Cartao>)}
