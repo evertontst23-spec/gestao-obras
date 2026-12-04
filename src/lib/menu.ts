@@ -39,6 +39,8 @@ export const MENU: SecaoMenu[] = [
     { href: '/dp/pagamentos', rotulo: 'Pagamentos (dia 20 / dia 05)', curto: 'Pagamentos', icone: 'pagamentos', papeis: ['admin', 'rh', 'financeiro'] },
     { href: '/dp/beneficios', rotulo: 'Benefícios (alimentação e passagem)', curto: 'Benefícios', icone: 'beneficios', papeis: ['admin', 'rh', 'financeiro'] },
     { href: '/dp/folha', rotulo: 'Folha', icone: 'folha', papeis: ['admin', 'rh', 'financeiro'] },
+    { href: '/dp/contracheques', rotulo: 'Contracheques', icone: 'folha', papeis: ['admin', 'rh', 'financeiro'] },
+    { href: '/dp/fechamento', rotulo: 'Fechamento mensal', curto: 'Fechamento', icone: 'folha', papeis: ['admin', 'rh', 'financeiro'] },
     { href: '/dp/espelho', rotulo: 'Espelho de ponto', curto: 'Espelho', icone: 'espelho', papeis: ['admin', 'rh', 'financeiro', 'engenheiro'] },
     { href: '/dp/correcoes', rotulo: 'Pedidos de correção', curto: 'Correções', icone: 'correcoes', papeis: ['admin', 'rh'] },
     { href: '/dp/horas-extras', rotulo: 'Horas extras e faltas', curto: 'HE', icone: 'horasExtras', papeis: ['admin', 'rh', 'financeiro'] },

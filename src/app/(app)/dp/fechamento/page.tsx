@@ -10,12 +10,21 @@ export const metadata = { title: 'Fechamento mensal' };
 
 const dataBr = (d: string | null) => d ? d.split('-').reverse().join('/') : '—';
 
-// Alíquotas padrão de encargos patronais da construção civil
-const ALIQ_FGTS = 0.08;             // 8%
-const ALIQ_INSS_PATRONAL = 0.20;    // 20%
-const ALIQ_RAT = 0.03;              // 3% (construção civil CNAE 4120-4)
-const ALIQ_TERCEIROS = 0.058;       // 5,8% (sistema S)
-const ALIQ_PATRONAL_TOTAL = ALIQ_INSS_PATRONAL + ALIQ_RAT + ALIQ_TERCEIROS; // 28,8%
+// Regimes tributários
+type Regime = 'simples' | 'presumido';
+const ALIQ_FGTS = 0.08;
+
+function aliquotasPatronais(regime: Regime) {
+  if (regime === 'simples') {
+    // Simples Nacional (Anexo IV construção civil) — INSS patronal normal, mas SEM
+    // Terceiros e, em alguns casos, sem RAT. Para CAD como ME no Simples IV:
+    // 20% INSS patronal, sem Terceiros (SENAI/SESI/INCRA/SEBRAE).
+    // Se Anexo III (serviços), tudo já está embutido no DAS.
+    return { inss: 0.20, rat: 0.03, terceiros: 0, rotulo: 'Simples Nacional (Anexo IV)' };
+  }
+  // Lucro Presumido / Real
+  return { inss: 0.20, rat: 0.03, terceiros: 0.058, rotulo: 'Lucro Presumido / Real' };
+}
 
 type CcLinha = {
   funcionario_nome: string;
@@ -38,29 +47,30 @@ type FuncAcordo = {
   data_admissao: string | null;
   data_demissao: string | null;
   adto_20_11: number;
-  dias_trabalhados: number; // no mês da competência
+  dias_trabalhados: number;
   dias_do_mes: number;
-  valor_mes: number; // salário proporcional aos dias trabalhados
+  valor_mes: number;
 };
 
-export default async function Fechamento({ searchParams }: { searchParams: Promise<{ mes?: string }> }) {
+export default async function Fechamento({ searchParams }: { searchParams: Promise<{ mes?: string; regime?: Regime }> }) {
   const sp = await searchParams;
   const { supabase } = await exigirPapel('admin', 'rh', 'financeiro');
 
   const mes = sp.mes && /^\d{4}-\d{2}$/.test(sp.mes) ? sp.mes : mesAtual();
+  const regime: Regime = sp.regime === 'presumido' ? 'presumido' : 'simples';
+  const aliq = aliquotasPatronais(regime);
   const compIni = `${mes}-01`;
   const [a, m] = mes.split('-').map(Number);
   const compFim = new Date(Date.UTC(a, m, 0)).toISOString().slice(0, 10);
 
-  // 1) Pessoal CLT (da aba Contracheques)
+  // 1) Pessoal CLT
   const { data: ccsRaw } = await supabase.from('v_contracheques').select('funcionario_nome, cpf, total_vencimentos_v, inss_v, adiantamento_v, liquido_v, base_inss_v, base_fgts_v, rescisao, data_demissao').eq('competencia', compIni).order('funcionario_nome');
   const ccs = (ccsRaw ?? []) as CcLinha[];
 
-  // 2) Pessoal PJ e acordo
+  // 2) PJ e acordo
   const { data: pjAcordo } = await supabase.from('v_funcionarios')
     .select('id, nome, vinculo, salario_efetivo, data_admissao, data_demissao').in('vinculo', ['pj', 'acordo'])
     .filter('empregador_nome', 'ilike', 'CAD%').order('vinculo').order('nome');
-  // Adto deles no mês
   const { data: pgtos } = await supabase.from('pagamentos').select('id').eq('tipo', 'adiantamento').eq('status', 'pago')
     .gte('data_pagamento', compIni).lte('data_pagamento', compFim);
   const pgIds = (pgtos ?? []).map((p) => p.id);
@@ -72,8 +82,6 @@ export default async function Fechamento({ searchParams }: { searchParams: Promi
       adtoPorFunc.set(it.funcionario_id, (adtoPorFunc.get(it.funcionario_id) ?? 0) + Number(it.valor));
     });
   }
-  // Calcula dias trabalhados proporcionais à competência (PJ/acordo não recebem
-  // mês cheio se começaram ou saíram no meio do mês)
   const diasDoMes = new Date(Date.UTC(a, m, 0)).getUTCDate();
   const diasTrabalhados = (adm: string | null, dem: string | null) => {
     const inicio = adm && adm > compIni ? adm : compIni;
@@ -94,9 +102,9 @@ export default async function Fechamento({ searchParams }: { searchParams: Promi
       adto_20_11: adtoPorFunc.get(f.id) ?? 0,
       dias_trabalhados: dias, dias_do_mes: diasDoMes, valor_mes: valorMes,
     };
-  }).filter((a) => a.dias_trabalhados > 0); // esconde quem não trabalhou nenhum dia do mês
+  }).filter((a) => a.dias_trabalhados > 0);
 
-  // === Totais CLT ===
+  // Totais CLT
   const sumCLT = <K extends keyof CcLinha>(k: K) => ccs.reduce((s, l) => s + Number(l[k] ?? 0), 0);
   const cltBruto = sumCLT('total_vencimentos_v');
   const cltInss = sumCLT('inss_v');
@@ -105,13 +113,13 @@ export default async function Fechamento({ searchParams }: { searchParams: Promi
   const cltBaseInss = sumCLT('base_inss_v');
   const cltBaseFgts = sumCLT('base_fgts_v');
   const fgtsEmpresa = cltBaseFgts * ALIQ_FGTS;
-  const inssPatronal = cltBaseInss * ALIQ_INSS_PATRONAL;
-  const rat = cltBaseInss * ALIQ_RAT;
-  const terceiros = cltBaseInss * ALIQ_TERCEIROS;
+  const inssPatronal = cltBaseInss * aliq.inss;
+  const rat = cltBaseInss * aliq.rat;
+  const terceiros = cltBaseInss * aliq.terceiros;
   const inssPatronalTotal = inssPatronal + rat + terceiros;
-  const gps = inssPatronalTotal + cltInss; // GPS consolidada = patronal + empregado
+  const gps = inssPatronalTotal + cltInss;
 
-  // === Totais PJ/Acordo ===
+  // Totais PJ/Acordo
   const acordosPJ = acordos.filter((a) => a.vinculo === 'pj');
   const acordosAC = acordos.filter((a) => a.vinculo === 'acordo');
   const saldoAcordo = (f: FuncAcordo) => Math.max(0, f.valor_mes - f.adto_20_11);
@@ -122,7 +130,6 @@ export default async function Fechamento({ searchParams }: { searchParams: Promi
   const totACadto = acordosAC.reduce((s, f) => s + f.adto_20_11, 0);
   const totACsaldo = acordosAC.reduce((s, f) => s + saldoAcordo(f), 0);
 
-  // === TOTAL GERAL — saída de caixa do fechamento ===
   const saidaCaixa = cltSaldo + totPJsaldo + totACsaldo + fgtsEmpresa + gps;
 
   const csvCab = ['Categoria', 'Funcionário', 'CPF', 'Bruto / Salário', 'INSS empregado', 'Adto 20/11', 'Saldo a pagar 05/12'];
@@ -135,229 +142,274 @@ export default async function Fechamento({ searchParams }: { searchParams: Promi
   return (
     <>
       <Cabecalho titulo="Fechamento mensal"
-        sub="Consolidado do mês para enviar ao sócio (quanto precisa chegar na conta para pagar a folha completa — líquidos + encargos)."
+        sub="Consolidado do mês para o Wellington (quanto precisa chegar na conta da CAD para pagar tudo — líquidos de funcionários + encargos)."
         acoes={<BotaoImprimir rotulo="Imprimir / PDF" />} />
       <AbasDP atual="fech" mes={mes} />
 
-      <div className="nao-imprimir mb-4 flex items-center gap-2 text-sm">
-        <span className="font-semibold text-concreto-600">Mês:</span>
-        <form className="flex items-center gap-1"><input type="month" name="mes" defaultValue={mes} className="entrada w-auto py-1.5" /><button className="rounded-md border border-concreto-300 bg-superficie px-2 py-1.5 font-semibold">ir</button></form>
+      <div className="nao-imprimir mb-4 flex flex-wrap items-center gap-3 text-sm">
+        <div className="flex items-center gap-1">
+          <span className="font-semibold text-concreto-600">Mês:</span>
+          <form className="flex items-center gap-1"><input type="month" name="mes" defaultValue={mes} className="entrada w-auto py-1.5" />{regime !== 'simples' && <input type="hidden" name="regime" value={regime} />}<button className="rounded-md border border-concreto-300 bg-superficie px-2 py-1.5 font-semibold">ir</button></form>
+        </div>
+        <div className="flex items-center gap-1">
+          <span className="font-semibold text-concreto-600">Regime tributário:</span>
+          <Link href={`/dp/fechamento?mes=${mes}&regime=simples`} className={`rounded-md border px-3 py-1.5 text-sm font-semibold ${regime === 'simples' ? 'border-sinal-500 bg-sinal-500 text-white' : 'border-concreto-300 bg-superficie text-concreto-700 hover:border-sinal-400'}`}>Simples Nacional</Link>
+          <Link href={`/dp/fechamento?mes=${mes}&regime=presumido`} className={`rounded-md border px-3 py-1.5 text-sm font-semibold ${regime === 'presumido' ? 'border-sinal-500 bg-sinal-500 text-white' : 'border-concreto-300 bg-superficie text-concreto-700 hover:border-sinal-400'}`}>Lucro Presumido</Link>
+        </div>
       </div>
 
-      {/* Total geral — card de destaque */}
-      <Cartao titulo={`Total a transferir para o fechamento de ${nomeMes(mes)}`} className="mb-5">
+      {/* ===== TOTAL DESTACADO ===== */}
+      <Cartao titulo={`Total a transferir pelo Wellington — ${nomeMes(mes)}`} className="mb-5 border-2 border-ok-500">
         <div className="flex flex-wrap items-baseline gap-5">
           <div>
             <div className="text-4xl font-mono font-bold text-ok-700">{reais(saidaCaixa)}</div>
             <div className="text-xs text-concreto-500">pagamentos + encargos a recolher</div>
           </div>
           <div className="text-xs text-concreto-600 leading-relaxed">
-            <div><b>Para pagar aos funcionários (05/12):</b> {reais(cltSaldo + totPJsaldo + totACsaldo)}</div>
-            <div className="pl-3 text-concreto-500">· CLT (líquidos): {reais(cltSaldo)} &nbsp; · PJ: {reais(totPJsaldo)} &nbsp; · Acordo: {reais(totACsaldo)}</div>
-            <div className="mt-1"><b>Para recolher ao governo:</b> {reais(fgtsEmpresa + gps)}</div>
-            <div className="pl-3 text-concreto-500">· FGTS (GRF): {reais(fgtsEmpresa)} &nbsp; · INSS (GPS): {reais(gps)}</div>
+            <div><b>Pagar aos funcionários (05/12):</b> {reais(cltSaldo + totPJsaldo + totACsaldo)}</div>
+            <div><b>Recolher ao governo:</b> {reais(fgtsEmpresa + gps)} &nbsp; <span className="text-concreto-500">(regime: {aliq.rotulo})</span></div>
           </div>
         </div>
       </Cartao>
 
-      <div className="mb-5 grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Indicador rotulo="CLT — contracheques" valor={`${ccs.length}`} />
-        <Indicador rotulo="PJ" valor={`${acordosPJ.length}`} />
-        <Indicador rotulo="Acordo" valor={`${acordosAC.length}`} />
-        <Indicador rotulo="Total de pessoas" valor={ccs.length + acordosPJ.length + acordosAC.length} />
-      </div>
-
-      {/* Pessoal CLT */}
-      <Cartao titulo={`CLT — 26 contracheques da contabilidade (${nomeMes(mes)})`} className="mb-5">
-        <div className="mb-3 flex justify-end nao-imprimir">
-          <BaixarCSV nome={`fechamento-${mes}`} cabecalho={csvCab} linhas={csv} />
-        </div>
-        <div className="overflow-x-auto">
-          <table className="tabela whitespace-nowrap text-sm">
-            <thead><tr>
-              <th>Funcionário</th>
-              <th className="text-right">Vencimentos</th>
-              <th className="text-right">INSS empregado</th>
-              <th className="text-right">Adto 20/11</th>
-              <th className="text-right">Saldo 05/12</th>
-            </tr></thead>
-            <tbody>
-              {ccs.map((l) => (
-                <tr key={l.funcionario_nome} className={l.rescisao ? 'bg-atencao-50/40' : ''}>
-                  <td><b>{l.funcionario_nome}</b>{l.rescisao && <> &nbsp;<Selo cor="bg-atencao-100 text-atencao-800">RESCISÃO</Selo></>}</td>
-                  <td className="text-right font-mono">{reais(l.total_vencimentos_v)}</td>
-                  <td className="text-right font-mono text-atraso-700">{reais(l.inss_v)}</td>
-                  <td className="text-right font-mono text-concreto-500">−{reais(l.adiantamento_v)}</td>
-                  <td className="text-right font-mono font-bold text-ok-700">{reais(l.liquido_v)}</td>
-                </tr>
-              ))}
-              <tr className="bg-concreto-50 font-semibold">
-                <td>Totais CLT</td>
-                <td className="text-right font-mono">{reais(cltBruto)}</td>
-                <td className="text-right font-mono">{reais(cltInss)}</td>
-                <td className="text-right font-mono">−{reais(cltAdto)}</td>
-                <td className="text-right font-mono text-ok-700">{reais(cltSaldo)}</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </Cartao>
-
-      {/* PJ */}
-      <Cartao titulo={`PJ — ${acordosPJ.length} pessoa(s)`} className="mb-5">
-        <p className="mb-3 text-xs text-concreto-500">Prestadores de serviço (sem CLT, sem INSS/FGTS da empresa). O valor do mês é proporcional aos dias efetivamente prestados — quem começou ou saiu no meio do mês recebe só pelos dias trabalhados.</p>
-        {!acordosPJ.length ? <Vazio>Ninguém na categoria PJ.</Vazio> : (
-          <table className="tabela text-sm">
-            <thead><tr>
-              <th>Funcionário</th>
-              <th className="text-right">Salário cheio</th>
-              <th className="text-right">Dias no mês</th>
-              <th className="text-right">Valor do mês</th>
-              <th className="text-right">Adto 20/11</th>
-              <th className="text-right">Saldo 05/12</th>
-            </tr></thead>
-            <tbody>
-              {acordosPJ.map((f) => (
-                <tr key={f.id}>
-                  <td>
-                    <Link href={`/cadastros/funcionarios/${f.id}`} className="font-semibold text-sinal-700 hover:underline">{f.nome}</Link>
-                    {f.data_admissao && f.data_admissao > compIni && (
-                      <div className="text-xs text-concreto-500">adm. {dataBr(f.data_admissao)}</div>
-                    )}
-                  </td>
-                  <td className="text-right font-mono text-xs text-concreto-500">{reais(Number(f.salario_efetivo ?? 0))}/mês</td>
-                  <td className="text-right font-mono text-xs">
-                    <b>{f.dias_trabalhados}</b> / {f.dias_do_mes}
-                    {f.dias_trabalhados < f.dias_do_mes && <div className="text-concreto-500">proporcional</div>}
-                  </td>
-                  <td className="text-right font-mono">{reais(f.valor_mes)}</td>
-                  <td className="text-right font-mono text-concreto-500">{f.adto_20_11 > 0 ? `−${reais(f.adto_20_11)}` : '—'}</td>
-                  <td className="text-right font-mono font-bold text-ok-700">{reais(saldoAcordo(f))}</td>
-                </tr>
-              ))}
-              <tr className="bg-concreto-50 font-semibold">
-                <td colSpan={3}>Totais PJ</td>
-                <td className="text-right font-mono">{reais(totPJbruto)}</td>
-                <td className="text-right font-mono">−{reais(totPJadto)}</td>
-                <td className="text-right font-mono text-ok-700">{reais(totPJsaldo)}</td>
-              </tr>
-            </tbody>
-          </table>
-        )}
-      </Cartao>
-
-      {/* Acordo */}
-      <Cartao titulo={`Acordo — ${acordosAC.length} pessoa(s)`} className="mb-5">
-        <p className="mb-3 text-xs text-concreto-500">Vigia Marcelo (Praça da Bandeira) e Laércio Honório — pagamento combinado por fora da folha CLT. Também proporcional aos dias trabalhados quando houver admissão no meio do mês.</p>
-        {!acordosAC.length ? <Vazio>Ninguém na categoria Acordo.</Vazio> : (
-          <table className="tabela text-sm">
-            <thead><tr>
-              <th>Funcionário</th>
-              <th className="text-right">Salário cheio</th>
-              <th className="text-right">Dias no mês</th>
-              <th className="text-right">Valor do mês</th>
-              <th className="text-right">Adto 20/11</th>
-              <th className="text-right">Saldo 05/12</th>
-            </tr></thead>
-            <tbody>
-              {acordosAC.map((f) => (
-                <tr key={f.id}>
-                  <td>
-                    <Link href={`/cadastros/funcionarios/${f.id}`} className="font-semibold text-sinal-700 hover:underline">{f.nome}</Link>
-                    {f.data_admissao && f.data_admissao > compIni && (
-                      <div className="text-xs text-concreto-500">adm. {dataBr(f.data_admissao)}</div>
-                    )}
-                  </td>
-                  <td className="text-right font-mono text-xs text-concreto-500">{reais(Number(f.salario_efetivo ?? 0))}/mês</td>
-                  <td className="text-right font-mono text-xs">
-                    <b>{f.dias_trabalhados}</b> / {f.dias_do_mes}
-                    {f.dias_trabalhados < f.dias_do_mes && <div className="text-concreto-500">proporcional</div>}
-                  </td>
-                  <td className="text-right font-mono">{reais(f.valor_mes)}</td>
-                  <td className="text-right font-mono text-concreto-500">{f.adto_20_11 > 0 ? `−${reais(f.adto_20_11)}` : '—'}</td>
-                  <td className="text-right font-mono font-bold text-ok-700">{reais(saldoAcordo(f))}</td>
-                </tr>
-              ))}
-              <tr className="bg-concreto-50 font-semibold">
-                <td colSpan={3}>Totais Acordo</td>
-                <td className="text-right font-mono">{reais(totACbruto)}</td>
-                <td className="text-right font-mono">−{reais(totACadto)}</td>
-                <td className="text-right font-mono text-ok-700">{reais(totACsaldo)}</td>
-              </tr>
-            </tbody>
-          </table>
-        )}
-      </Cartao>
-
-      {/* Encargos empresa */}
-      <Cartao titulo="Encargos a recolher (CLT — empresa)" className="mb-5">
-        <p className="mb-3 text-xs text-concreto-500">Calculado em cima das bases dos contracheques CLT. Alíquotas padrão da construção civil (CNAE 4120-4). Se a contabilidade usar outras alíquotas, confira com ela.</p>
+      {/* ===== RESUMO PARA WELLINGTON (destaque) ===== */}
+      <Cartao titulo="Resumo para Wellington" className="mb-5">
         <table className="tabela text-sm">
-          <thead><tr><th>Item</th><th className="text-right">Base</th><th className="text-right">Alíquota</th><th className="text-right">Valor</th></tr></thead>
+          <thead><tr><th>O que vai ser pago</th><th className="text-right">Pessoas</th><th className="text-right">Valor</th></tr></thead>
           <tbody>
             <tr>
-              <td><b>FGTS</b> (GRF)</td>
-              <td className="text-right font-mono">{reais(cltBaseFgts)}</td>
-              <td className="text-right font-mono">8,0%</td>
-              <td className="text-right font-mono font-bold">{reais(fgtsEmpresa)}</td>
+              <td>Saldos CLT (05/12) — já descontado adto de 20/11</td>
+              <td className="text-right font-mono text-xs text-concreto-500">{ccs.length}</td>
+              <td className="text-right font-mono">{reais(cltSaldo)}</td>
             </tr>
             <tr>
-              <td>INSS patronal</td>
-              <td className="text-right font-mono">{reais(cltBaseInss)}</td>
-              <td className="text-right font-mono">20,0%</td>
-              <td className="text-right font-mono">{reais(inssPatronal)}</td>
+              <td>PJ — Amanda, Gemerson, Samuel (prestadores por contrato)</td>
+              <td className="text-right font-mono text-xs text-concreto-500">{acordosPJ.length}</td>
+              <td className="text-right font-mono">{reais(totPJsaldo)}</td>
             </tr>
             <tr>
-              <td>RAT — risco acidente de trabalho (construção)</td>
-              <td className="text-right font-mono">{reais(cltBaseInss)}</td>
-              <td className="text-right font-mono">3,0%</td>
-              <td className="text-right font-mono">{reais(rat)}</td>
+              <td>Acordo — Marcelo, Laércio, Gilvanido, João Vitor</td>
+              <td className="text-right font-mono text-xs text-concreto-500">{acordosAC.length}</td>
+              <td className="text-right font-mono">{reais(totACsaldo)}</td>
             </tr>
             <tr>
-              <td>Terceiros (SENAI, SESI, INCRA, SEBRAE…)</td>
-              <td className="text-right font-mono">{reais(cltBaseInss)}</td>
-              <td className="text-right font-mono">5,8%</td>
-              <td className="text-right font-mono">{reais(terceiros)}</td>
+              <td>FGTS (GRF) — 8% sobre base FGTS</td>
+              <td></td>
+              <td className="text-right font-mono">{reais(fgtsEmpresa)}</td>
             </tr>
-            <tr className="bg-concreto-50 font-semibold">
-              <td>INSS empregado (já descontado do funcionário)</td>
-              <td className="text-right font-mono">—</td>
-              <td className="text-right font-mono">—</td>
-              <td className="text-right font-mono">{reais(cltInss)}</td>
-            </tr>
-            <tr className="bg-ok-50 font-bold">
-              <td><b>INSS (GPS)</b> — patronal + RAT + terceiros + empregado</td>
-              <td colSpan={2}></td>
+            <tr>
+              <td>INSS (GPS) — patronal + empregado</td>
+              <td></td>
               <td className="text-right font-mono">{reais(gps)}</td>
             </tr>
-          </tbody>
-        </table>
-      </Cartao>
-
-      {/* Consolidado final — resumo a enviar */}
-      <Cartao titulo="Resumo para o sócio" className="mb-5 border-2 border-ok-500">
-        <table className="tabela text-sm">
-          <thead><tr><th>O que vai ser pago</th><th className="text-right">Valor</th></tr></thead>
-          <tbody>
-            <tr><td>Saldos CLT (05/12) — {ccs.length} pessoas</td><td className="text-right font-mono">{reais(cltSaldo)}</td></tr>
-            <tr><td>PJ — {acordosPJ.length} pessoa(s)</td><td className="text-right font-mono">{reais(totPJsaldo)}</td></tr>
-            <tr><td>Acordo — {acordosAC.length} pessoa(s)</td><td className="text-right font-mono">{reais(totACsaldo)}</td></tr>
-            <tr><td>FGTS (GRF)</td><td className="text-right font-mono">{reais(fgtsEmpresa)}</td></tr>
-            <tr><td>INSS (GPS)</td><td className="text-right font-mono">{reais(gps)}</td></tr>
             <tr className="bg-ok-50 text-base font-bold">
               <td>TOTAL — valor que precisa chegar na conta</td>
+              <td className="text-right font-mono">{ccs.length + acordosPJ.length + acordosAC.length}</td>
               <td className="text-right font-mono text-ok-700">{reais(saidaCaixa)}</td>
             </tr>
           </tbody>
         </table>
         <p className="mt-3 text-xs text-concreto-500">
-          Adto de 20/11 já pago: <b>{reais(cltAdto + totPJadto + totACadto)}</b>. Esse valor <b>não</b> entra no total acima porque já saiu.
+          Adto de 20/11 já pago: <b>{reais(cltAdto + totPJadto + totACadto)}</b> — esse valor <b>não</b> entra no total acima porque já saiu.
         </p>
       </Cartao>
 
-      <p className="text-xs text-concreto-500">
-        Alíquotas de encargos CNAE 4120-4 (Obras de engenharia civil): FGTS 8% · INSS patronal 20% · RAT 3% · Terceiros 5,8% = 36,8% sobre a base. IRRF não entra porque, nessa faixa salarial, a base IRRF dos funcionários é isenta ou retida pela contabilidade.
-      </p>
+      {/* ===== DETALHE — tudo em <details> (expandir/recolher) ===== */}
+      <details className="mb-3 rounded-lg border border-concreto-200 bg-superficie">
+        <summary className="cursor-pointer select-none px-4 py-3 font-semibold text-concreto-800 hover:bg-concreto-50">
+          ▸ Pessoal CLT &nbsp;<span className="text-xs font-normal text-concreto-500">{ccs.length} contracheque(s) — saldo {reais(cltSaldo)}</span>
+        </summary>
+        <div className="border-t border-concreto-200 p-4">
+          <div className="mb-3 flex justify-end nao-imprimir">
+            <BaixarCSV nome={`fechamento-${mes}`} cabecalho={csvCab} linhas={csv} />
+          </div>
+          <div className="overflow-x-auto">
+            <table className="tabela whitespace-nowrap text-sm">
+              <thead><tr>
+                <th>Funcionário</th>
+                <th className="text-right">Vencimentos</th>
+                <th className="text-right">INSS empregado</th>
+                <th className="text-right">Adto 20/11</th>
+                <th className="text-right">Saldo 05/12</th>
+              </tr></thead>
+              <tbody>
+                {ccs.map((l) => (
+                  <tr key={l.funcionario_nome} className={l.rescisao ? 'bg-atencao-50/40' : ''}>
+                    <td><b>{l.funcionario_nome}</b>{l.rescisao && <> &nbsp;<Selo cor="bg-atencao-100 text-atencao-800">RESCISÃO</Selo></>}</td>
+                    <td className="text-right font-mono">{reais(l.total_vencimentos_v)}</td>
+                    <td className="text-right font-mono text-atraso-700">{reais(l.inss_v)}</td>
+                    <td className="text-right font-mono text-concreto-500">−{reais(l.adiantamento_v)}</td>
+                    <td className="text-right font-mono font-bold text-ok-700">{reais(l.liquido_v)}</td>
+                  </tr>
+                ))}
+                <tr className="bg-concreto-50 font-semibold">
+                  <td>Totais CLT</td>
+                  <td className="text-right font-mono">{reais(cltBruto)}</td>
+                  <td className="text-right font-mono">{reais(cltInss)}</td>
+                  <td className="text-right font-mono">−{reais(cltAdto)}</td>
+                  <td className="text-right font-mono text-ok-700">{reais(cltSaldo)}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </details>
+
+      <details className="mb-3 rounded-lg border border-concreto-200 bg-superficie">
+        <summary className="cursor-pointer select-none px-4 py-3 font-semibold text-concreto-800 hover:bg-concreto-50">
+          ▸ PJ (prestadores por contrato) &nbsp;<span className="text-xs font-normal text-concreto-500">{acordosPJ.length} pessoa(s) — saldo {reais(totPJsaldo)}</span>
+        </summary>
+        <div className="border-t border-concreto-200 p-4">
+          <p className="mb-3 text-xs text-concreto-500">Sem CLT, sem INSS/FGTS da empresa. Valor do mês proporcional aos dias efetivamente prestados.</p>
+          {!acordosPJ.length ? <Vazio>Ninguém na categoria PJ.</Vazio> : (
+            <table className="tabela text-sm">
+              <thead><tr>
+                <th>Funcionário</th>
+                <th className="text-right">Salário cheio</th>
+                <th className="text-right">Dias no mês</th>
+                <th className="text-right">Valor do mês</th>
+                <th className="text-right">Adto 20/11</th>
+                <th className="text-right">Saldo 05/12</th>
+              </tr></thead>
+              <tbody>
+                {acordosPJ.map((f) => (
+                  <tr key={f.id}>
+                    <td>
+                      <Link href={`/cadastros/funcionarios/${f.id}`} className="font-semibold text-sinal-700 hover:underline">{f.nome}</Link>
+                      {f.data_admissao && f.data_admissao > compIni && (
+                        <div className="text-xs text-concreto-500">adm. {dataBr(f.data_admissao)}</div>
+                      )}
+                    </td>
+                    <td className="text-right font-mono text-xs text-concreto-500">{reais(Number(f.salario_efetivo ?? 0))}/mês</td>
+                    <td className="text-right font-mono text-xs">
+                      <b>{f.dias_trabalhados}</b> / {f.dias_do_mes}
+                      {f.dias_trabalhados < f.dias_do_mes && <div className="text-concreto-500">proporcional</div>}
+                    </td>
+                    <td className="text-right font-mono">{reais(f.valor_mes)}</td>
+                    <td className="text-right font-mono text-concreto-500">{f.adto_20_11 > 0 ? `−${reais(f.adto_20_11)}` : '—'}</td>
+                    <td className="text-right font-mono font-bold text-ok-700">{reais(saldoAcordo(f))}</td>
+                  </tr>
+                ))}
+                <tr className="bg-concreto-50 font-semibold">
+                  <td colSpan={3}>Totais PJ</td>
+                  <td className="text-right font-mono">{reais(totPJbruto)}</td>
+                  <td className="text-right font-mono">−{reais(totPJadto)}</td>
+                  <td className="text-right font-mono text-ok-700">{reais(totPJsaldo)}</td>
+                </tr>
+              </tbody>
+            </table>
+          )}
+        </div>
+      </details>
+
+      <details className="mb-3 rounded-lg border border-concreto-200 bg-superficie">
+        <summary className="cursor-pointer select-none px-4 py-3 font-semibold text-concreto-800 hover:bg-concreto-50">
+          ▸ Acordo (pagamento combinado por fora) &nbsp;<span className="text-xs font-normal text-concreto-500">{acordosAC.length} pessoa(s) — saldo {reais(totACsaldo)}</span>
+        </summary>
+        <div className="border-t border-concreto-200 p-4">
+          <p className="mb-3 text-xs text-concreto-500">Vigia Marcelo (Praça da Bandeira), Laércio Honório e contratos pontuais — proporcional aos dias trabalhados.</p>
+          {!acordosAC.length ? <Vazio>Ninguém na categoria Acordo.</Vazio> : (
+            <table className="tabela text-sm">
+              <thead><tr>
+                <th>Funcionário</th>
+                <th className="text-right">Salário cheio</th>
+                <th className="text-right">Dias no mês</th>
+                <th className="text-right">Valor do mês</th>
+                <th className="text-right">Adto 20/11</th>
+                <th className="text-right">Saldo 05/12</th>
+              </tr></thead>
+              <tbody>
+                {acordosAC.map((f) => (
+                  <tr key={f.id}>
+                    <td>
+                      <Link href={`/cadastros/funcionarios/${f.id}`} className="font-semibold text-sinal-700 hover:underline">{f.nome}</Link>
+                      {f.data_admissao && f.data_admissao > compIni && (
+                        <div className="text-xs text-concreto-500">adm. {dataBr(f.data_admissao)}</div>
+                      )}
+                    </td>
+                    <td className="text-right font-mono text-xs text-concreto-500">{reais(Number(f.salario_efetivo ?? 0))}/mês</td>
+                    <td className="text-right font-mono text-xs">
+                      <b>{f.dias_trabalhados}</b> / {f.dias_do_mes}
+                      {f.dias_trabalhados < f.dias_do_mes && <div className="text-concreto-500">proporcional</div>}
+                    </td>
+                    <td className="text-right font-mono">{reais(f.valor_mes)}</td>
+                    <td className="text-right font-mono text-concreto-500">{f.adto_20_11 > 0 ? `−${reais(f.adto_20_11)}` : '—'}</td>
+                    <td className="text-right font-mono font-bold text-ok-700">{reais(saldoAcordo(f))}</td>
+                  </tr>
+                ))}
+                <tr className="bg-concreto-50 font-semibold">
+                  <td colSpan={3}>Totais Acordo</td>
+                  <td className="text-right font-mono">{reais(totACbruto)}</td>
+                  <td className="text-right font-mono">−{reais(totACadto)}</td>
+                  <td className="text-right font-mono text-ok-700">{reais(totACsaldo)}</td>
+                </tr>
+              </tbody>
+            </table>
+          )}
+        </div>
+      </details>
+
+      <details className="mb-3 rounded-lg border border-concreto-200 bg-superficie">
+        <summary className="cursor-pointer select-none px-4 py-3 font-semibold text-concreto-800 hover:bg-concreto-50">
+          ▸ Encargos a recolher (CLT — empresa) &nbsp;<span className="text-xs font-normal text-concreto-500">FGTS {reais(fgtsEmpresa)} · GPS {reais(gps)}</span>
+        </summary>
+        <div className="border-t border-concreto-200 p-4">
+          <p className="mb-3 text-xs text-concreto-500">Encargos PATRONAIS — a empresa recolhe ao governo, não aparece no contracheque do funcionário. Regime atual: <b>{aliq.rotulo}</b>.</p>
+          <table className="tabela text-sm">
+            <thead><tr><th>Item</th><th className="text-right">Base</th><th className="text-right">Alíquota</th><th className="text-right">Valor</th></tr></thead>
+            <tbody>
+              <tr>
+                <td><b>FGTS</b> (GRF)</td>
+                <td className="text-right font-mono">{reais(cltBaseFgts)}</td>
+                <td className="text-right font-mono">8,0%</td>
+                <td className="text-right font-mono font-bold">{reais(fgtsEmpresa)}</td>
+              </tr>
+              <tr>
+                <td>INSS patronal</td>
+                <td className="text-right font-mono">{reais(cltBaseInss)}</td>
+                <td className="text-right font-mono">{(aliq.inss * 100).toFixed(1)}%</td>
+                <td className="text-right font-mono">{reais(inssPatronal)}</td>
+              </tr>
+              <tr>
+                <td>RAT — risco acidente (construção)</td>
+                <td className="text-right font-mono">{reais(cltBaseInss)}</td>
+                <td className="text-right font-mono">{(aliq.rat * 100).toFixed(1)}%</td>
+                <td className="text-right font-mono">{reais(rat)}</td>
+              </tr>
+              {aliq.terceiros > 0 ? (
+                <tr>
+                  <td>Terceiros (SENAI, SESI, INCRA, SEBRAE…)</td>
+                  <td className="text-right font-mono">{reais(cltBaseInss)}</td>
+                  <td className="text-right font-mono">{(aliq.terceiros * 100).toFixed(1)}%</td>
+                  <td className="text-right font-mono">{reais(terceiros)}</td>
+                </tr>
+              ) : (
+                <tr className="text-concreto-400">
+                  <td><s>Terceiros (SENAI, SESI, INCRA, SEBRAE)</s></td>
+                  <td className="text-right"></td>
+                  <td className="text-right">—</td>
+                  <td className="text-right">isento no Simples</td>
+                </tr>
+              )}
+              <tr className="bg-concreto-50 font-semibold">
+                <td>INSS empregado (já descontado do funcionário)</td>
+                <td className="text-right font-mono">—</td>
+                <td className="text-right font-mono">—</td>
+                <td className="text-right font-mono">{reais(cltInss)}</td>
+              </tr>
+              <tr className="bg-ok-50 font-bold">
+                <td><b>INSS (GPS)</b> — patronal + RAT{aliq.terceiros > 0 ? ' + terceiros' : ''} + empregado</td>
+                <td colSpan={2}></td>
+                <td className="text-right font-mono">{reais(gps)}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </details>
+
+      <div className="mt-5 rounded-md bg-concreto-50 px-3 py-2 text-xs text-concreto-700">
+        <b>Sobre o regime tributário:</b> escolha acima qual regime a contabilidade usa para a CAD. <b>Simples Nacional</b> dispensa a contribuição ao Sistema S (SENAI/SESI/INCRA/SEBRAE — os 5,8% de &quot;Terceiros&quot;). <b>Lucro Presumido/Real</b> cobra os 5,8% cheios. O FGTS (8%) e o INSS do empregado são iguais nos dois regimes. Nada disso aparece no contracheque do funcionário — são encargos da empresa.
+      </div>
     </>
   );
 }
