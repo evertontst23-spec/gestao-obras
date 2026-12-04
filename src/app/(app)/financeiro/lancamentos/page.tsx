@@ -8,7 +8,7 @@ import { CATEGORIAS_FIN, ORIGEM_LANC, codLanc, reais, situacaoLanc } from '@/lib
 import { data, hojeISO } from '@/lib/formato';
 
 export const metadata = { title: 'Contas a pagar e receber' };
-type F = { tipo?: string; situacao?: string; obra?: string; mes?: string; restrito?: string; q?: string; ordem?: string };
+type F = { tipo?: string; situacao?: string; obra?: string; mes?: string; restrito?: string; q?: string; ordem?: string; venc_de?: string; venc_ate?: string; valor_min?: string; valor_max?: string };
 type Ordem = 'venc_asc' | 'venc_desc' | 'valor_asc' | 'valor_desc';
 
 export default async function Lancamentos({ searchParams }: { searchParams: Promise<F> }) {
@@ -52,6 +52,14 @@ export default async function Lancamentos({ searchParams }: { searchParams: Prom
       );
     });
   }
+  // Filtro por intervalo de vencimento
+  if (sp.venc_de && /^\d{4}-\d{2}-\d{2}$/.test(sp.venc_de)) ls = ls.filter((l) => l.vencimento >= sp.venc_de!);
+  if (sp.venc_ate && /^\d{4}-\d{2}-\d{2}$/.test(sp.venc_ate)) ls = ls.filter((l) => l.vencimento <= sp.venc_ate!);
+  // Filtro por intervalo de valor
+  const valorMin = sp.valor_min ? Number(String(sp.valor_min).replace(',', '.')) : NaN;
+  const valorMax = sp.valor_max ? Number(String(sp.valor_max).replace(',', '.')) : NaN;
+  if (!isNaN(valorMin)) ls = ls.filter((l) => Number(l.valor) >= valorMin);
+  if (!isNaN(valorMax)) ls = ls.filter((l) => Number(l.valor) <= valorMax);
 
   // Ordenação pelo cabeçalho (Vencimento ou Valor)
   const ordem: Ordem = (sp.ordem as Ordem) === 'venc_asc' || (sp.ordem as Ordem) === 'venc_desc'
@@ -145,7 +153,8 @@ export default async function Lancamentos({ searchParams }: { searchParams: Prom
       <div className="grid gap-5 xl:grid-cols-3">
         <div className="xl:col-span-2">
           {!ls.length ? <Vazio>Nenhum lançamento com esses filtros.</Vazio>
-            : <ContasPagaveis grupos={sGrupos} totReceita={tot('receita')} totDespesa={tot('despesa')} ordem={ordem} filtros={sp} />}
+            : <ContasPagaveis grupos={sGrupos} totReceita={tot('receita')} totDespesa={tot('despesa')} ordem={ordem} filtros={sp}
+                obras={(obras ?? []).map((o) => ({ id: o.id, codigo: o.codigo }))} restrito={restrito} />}
         </div>
         <Cartao titulo={restrito ? 'Novo lançamento restrito' : 'Novo lançamento'}>
           <FormLancamento obras={obras ?? []} fornecedores={forn ?? []} hoje={hoje} restrito={restrito} />
