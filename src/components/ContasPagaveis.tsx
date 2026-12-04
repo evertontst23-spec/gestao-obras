@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import { Selo } from '@/components/ui';
 import { UploadArquivo } from '@/components/UploadArquivo';
-import { darBaixaContas } from '@/app/(app)/financeiro/acoes';
+import { darBaixaContas, cancelarLancamento } from '@/app/(app)/financeiro/acoes';
 import { CATEGORIAS_FIN, ORIGEM_LANC, codLanc, reais, situacaoLanc } from '@/lib/dominio';
 import { data, hojeISO } from '@/lib/formato';
 
@@ -18,8 +18,9 @@ export type SGrupoPag = { kind: 'pag'; key: string; pag: string; titulo: string;
 export type SGrupoTransf = { kind: 'transf'; key: string; venc: string; material: string; fluxo: string; obra: string; valor: number; recebeu: boolean };
 export type SGrupo = SGrupoPag | SGrupoTransf | { kind: 'row'; key: string; row: SRow };
 
-const linhaFn = (l: SRow) => {
+const linhaFn = (l: SRow, aoRemover?: (id: string, descricao: string) => void, removendo?: string | null) => {
   const s = situacaoLanc(l, hojeISO());
+  const podeRemover = l.status === 'aberto' && l.origem !== 'oc' && l.origem !== 'bm';
   return (
     <>
       <td className="whitespace-nowrap font-mono text-sm">{data(l.vencimento)}</td>
@@ -34,6 +35,19 @@ const linhaFn = (l: SRow) => {
         {l.status === 'liquidado' && l.tipo === 'despesa' && (l.comprovante
           ? <span className="ml-1 text-xs text-ok-700" title="Comprovante anexado">📎</span>
           : <Link href={`/financeiro/lancamentos/${l.id}`} className="ml-1 text-[11px] font-semibold text-atencao-800">sem comprovante</Link>)}</td>
+      <td className="whitespace-nowrap text-right">
+        {podeRemover && aoRemover && (
+          <button
+            type="button"
+            onClick={() => aoRemover(l.id, l.descricao)}
+            disabled={removendo === l.id}
+            className="rounded px-1.5 py-0.5 text-xs font-semibold text-atraso-700 hover:bg-atraso-50 disabled:opacity-50"
+            title="Remover este lançamento (precisa informar um motivo)"
+            aria-label={`Remover ${l.descricao}`}
+          >
+            {removendo === l.id ? '…' : '× remover'}
+          </button>)}
+      </td>
     </>
   );
 };
@@ -43,6 +57,25 @@ export function ContasPagaveis({ grupos, totReceita, totDespesa }: { grupos: SGr
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [modo, setModo] = useState<'baixa' | null>(null);
   const [dataPg, setDataPg] = useState(hojeISO());
+  const [removendo, setRemovendo] = useState<string | null>(null);
+
+  async function removerLancamento(id: string, descricao: string) {
+    const motivo = window.prompt(`Remover o lançamento "${descricao}"?\n\nO lançamento fica cancelado (com histórico); não some do banco.\nMotivo (mínimo 5 caracteres):`);
+    if (motivo === null) return;
+    const m = motivo.trim();
+    if (m.length < 5) { alert('Informe um motivo com pelo menos 5 caracteres.'); return; }
+    setRemovendo(id);
+    const fd = new FormData();
+    fd.append('id', id);
+    fd.append('motivo', m);
+    const res = await cancelarLancamento({}, fd);
+    if ('erro' in res && res.erro) {
+      alert('Erro ao remover: ' + res.erro);
+      setRemovendo(null);
+      return;
+    }
+    window.location.reload();
+  }
 
   const pagaveis = useMemo(() => grupos.flatMap((g) => (g.kind === 'row' && g.row.pagavel ? [g.row] : [])), [grupos]);
   const porId = useMemo(() => new Map(pagaveis.map((r) => [r.id, r])), [pagaveis]);
@@ -67,7 +100,7 @@ export function ContasPagaveis({ grupos, totReceita, totDespesa }: { grupos: SGr
       <div className="overflow-x-auto rounded-lg border border-concreto-200 bg-superficie"><table className="tabela">
         <thead><tr>
           {pagaveis.length > 0 && <th className="w-8"><input type="checkbox" checked={todasMarcadas} onChange={marcarTodas} title="Marcar todas as pagáveis" aria-label="Marcar todas" /></th>}
-          <th>Vencimento</th><th>Descrição</th><th>Obra</th><th className="text-right">Valor</th><th>Situação</th>
+          <th>Vencimento</th><th>Descrição</th><th>Obra</th><th className="text-right">Valor</th><th>Situação</th><th className="w-20"></th>
         </tr></thead>
         <tbody>
           {grupos.map((g) => {
@@ -80,6 +113,7 @@ export function ContasPagaveis({ grupos, totReceita, totDespesa }: { grupos: SGr
                 <td className="whitespace-nowrap text-xs">{g.obra}</td>
                 <td className={`whitespace-nowrap text-right font-mono font-semibold ${g.recebeu ? 'text-atraso-700' : 'text-ok-700'}`}>{g.recebeu ? '−' : '+'}{reais(g.valor)}</td>
                 <td className="whitespace-nowrap"><Selo cor="bg-sky-100 text-sky-800">{g.recebeu ? 'Custo recebido' : 'Custo enviado'}</Selo></td>
+                <td />
               </tr>);
             if (g.kind === 'pag') return (
               <tr key={g.key}>
@@ -90,18 +124,20 @@ export function ContasPagaveis({ grupos, totReceita, totDespesa }: { grupos: SGr
                 <td className="whitespace-nowrap text-xs">{g.obra}</td>
                 <td className="whitespace-nowrap text-right font-mono font-semibold text-atraso-700">−{reais(g.valor)}</td>
                 <td className="whitespace-nowrap"><Selo cor={g.cor}>{g.rotulo}</Selo></td>
+                <td />
               </tr>);
             const r = g.row;
             const marcada = sel.has(r.id);
             return (
               <tr key={g.key} className={marcada ? 'bg-sinal-50' : ''}>
                 {pagaveis.length > 0 && <td>{r.pagavel && <input type="checkbox" checked={marcada} onChange={() => alterna(r.id)} aria-label={`Marcar ${r.descricao}`} />}</td>}
-                {linhaFn(r)}
+                {linhaFn(r, removerLancamento, removendo)}
               </tr>);
           })}
           <tr className="bg-concreto-50 font-semibold">
             <td colSpan={pagaveis.length > 0 ? 4 : 3}>Totais da lista</td>
             <td className="whitespace-nowrap text-right font-mono"><div className="text-ok-700">+{reais(totReceita)}</div><div className="text-atraso-700">−{reais(totDespesa)}</div></td>
+            <td />
             <td />
           </tr>
         </tbody>
