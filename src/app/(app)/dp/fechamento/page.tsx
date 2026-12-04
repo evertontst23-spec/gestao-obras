@@ -187,7 +187,8 @@ export default async function Fechamento({ searchParams }: { searchParams: Promi
             { id: 'pj', rotulo: 'PJ — prestadores por contrato (Amanda, Gemerson, Samuel)', pessoas: acordosPJ.length, valor: totPJsaldo, grupo: 'funcionarios' },
             { id: 'acordo', rotulo: 'Contrato — Marcelo, Laércio, Gilvanido, João Vitor, Gêneson', pessoas: acordosAC.length, valor: totACsaldo, grupo: 'funcionarios' },
             { id: 'fgts', rotulo: 'FGTS (GRF) — 8% sobre base FGTS', valor: fgtsEmpresa, grupo: 'encargos' },
-            { id: 'inss', rotulo: `INSS (GPS) — patronal + empregado${aliq.terceiros > 0 ? ' + terceiros' : ''}`, valor: gps, grupo: 'encargos' },
+            { id: 'inss_patronal', rotulo: `INSS patronal (empresa) — ${((aliq.inss + aliq.rat + aliq.terceiros) * 100).toFixed(1)}% sobre base INSS${aliq.terceiros > 0 ? ' (patronal + RAT + terceiros)' : ' (patronal + RAT)'}`, valor: inssPatronalTotal, grupo: 'encargos' },
+            { id: 'inss_empregado', rotulo: 'INSS empregado — descontado do funcionário na folha', valor: cltInss, grupo: 'encargos' },
           ]}
           adtoPago={cltAdto + totPJadto + totACadto}
         />
