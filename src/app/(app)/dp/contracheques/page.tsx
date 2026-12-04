@@ -149,6 +149,7 @@ export default async function Contracheques({ searchParams }: { searchParams: Pr
                   <th className="text-right">HE 70%</th>
                   <th className="text-right">Sal.Fam.</th>
                   <th className="text-right">Atestado</th>
+                  <th className="text-right">Outros</th>
                   <th className="text-right">Venc.</th>
                   <th className="text-right">INSS</th>
                   <th className="text-right">Adto</th>
@@ -191,6 +192,7 @@ export default async function Contracheques({ searchParams }: { searchParams: Pr
                     <td className="text-right font-mono">
                       {l.atestado_v ? <>{reais(l.atestado_v)}<div className="text-xs text-concreto-500">{horas(l.atestado_h)}</div></> : '—'}
                     </td>
+                    <td className="text-right font-mono">{l.outros_vencimentos_v ? <>{reais(l.outros_vencimentos_v)}<div className="text-xs text-concreto-500" title={l.observacoes ?? ''}>aditivo</div></> : '—'}</td>
                     <td className="text-right font-mono font-semibold">{reais(l.total_vencimentos_v)}</td>
                     <td className="text-right font-mono text-atraso-700">
                       {reais(l.inss_v)}
@@ -210,7 +212,7 @@ export default async function Contracheques({ searchParams }: { searchParams: Pr
                   </tr>
                 ))}
                 <tr className="bg-concreto-50 font-semibold">
-                  <td colSpan={9}>Totais</td>
+                  <td colSpan={10}>Totais</td>
                   <td className="text-right font-mono">{reais(totVenc)}</td>
                   <td className="text-right font-mono">{reais(totInss)}</td>
                   <td className="text-right font-mono">−{reais(totAdtoCC)}</td>
