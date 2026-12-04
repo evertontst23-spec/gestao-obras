@@ -143,7 +143,7 @@ export default async function Fechamento({ searchParams }: { searchParams: Promi
   const csv = [
     ...ccs.map((l) => ['CLT', l.funcionario_nome, l.cpf ?? '', l.total_vencimentos_v, l.inss_v, l.adiantamento_v, l.liquido_v]),
     ...acordosPJ.map((f) => ['PJ', f.nome, '', Number(f.salario_efetivo ?? 0), 0, f.adto_20_11, saldoAcordo(f)]),
-    ...acordosAC.map((f) => ['Acordo', f.nome, '', Number(f.salario_efetivo ?? 0), 0, f.adto_20_11, saldoAcordo(f)]),
+    ...acordosAC.map((f) => ['Contrato', f.nome, '', Number(f.salario_efetivo ?? 0), 0, f.adto_20_11, saldoAcordo(f)]),
   ];
 
   return (
@@ -185,7 +185,7 @@ export default async function Fechamento({ searchParams }: { searchParams: Promi
           linhas={[
             { id: 'clt', rotulo: 'Saldos CLT (05/12) — já descontado adto de 20/11', pessoas: ccs.length, valor: cltSaldo, grupo: 'funcionarios' },
             { id: 'pj', rotulo: 'PJ — prestadores por contrato (Amanda, Gemerson, Samuel)', pessoas: acordosPJ.length, valor: totPJsaldo, grupo: 'funcionarios' },
-            { id: 'acordo', rotulo: 'Acordo — Marcelo, Laércio, Gilvanido, João Vitor, Gêneson', pessoas: acordosAC.length, valor: totACsaldo, grupo: 'funcionarios' },
+            { id: 'acordo', rotulo: 'Contrato — Marcelo, Laércio, Gilvanido, João Vitor, Gêneson', pessoas: acordosAC.length, valor: totACsaldo, grupo: 'funcionarios' },
             { id: 'fgts', rotulo: 'FGTS (GRF) — 8% sobre base FGTS', valor: fgtsEmpresa, grupo: 'encargos' },
             { id: 'inss', rotulo: `INSS (GPS) — patronal + empregado${aliq.terceiros > 0 ? ' + terceiros' : ''}`, valor: gps, grupo: 'encargos' },
           ]}
@@ -283,11 +283,11 @@ export default async function Fechamento({ searchParams }: { searchParams: Promi
 
       <details className="mb-3 rounded-lg border border-concreto-200 bg-superficie">
         <summary className="cursor-pointer select-none px-4 py-3 font-semibold text-concreto-800 hover:bg-concreto-50">
-          ▸ Acordo (pagamento combinado por fora) &nbsp;<span className="text-xs font-normal text-concreto-500">{acordosAC.length} pessoa(s) — saldo {reais(totACsaldo)}</span>
+          ▸ Contrato (pagamento combinado por fora) &nbsp;<span className="text-xs font-normal text-concreto-500">{acordosAC.length} pessoa(s) — saldo {reais(totACsaldo)}</span>
         </summary>
         <div className="border-t border-concreto-200 p-4">
           <p className="mb-3 text-xs text-concreto-500">Vigia Marcelo (Praça da Bandeira), Laércio Honório e contratos pontuais — proporcional aos dias trabalhados.</p>
-          {!acordosAC.length ? <Vazio>Ninguém na categoria Acordo.</Vazio> : (
+          {!acordosAC.length ? <Vazio>Ninguém na categoria Contrato.</Vazio> : (
             <table className="tabela text-sm">
               <thead><tr>
                 <th>Funcionário</th>
@@ -317,7 +317,7 @@ export default async function Fechamento({ searchParams }: { searchParams: Promi
                   </tr>
                 ))}
                 <tr className="bg-concreto-50 font-semibold">
-                  <td colSpan={3}>Totais Acordo</td>
+                  <td colSpan={3}>Totais Contrato</td>
                   <td className="text-right font-mono">{reais(totACbruto)}</td>
                   <td className="text-right font-mono">−{reais(totACadto)}</td>
                   <td className="text-right font-mono text-ok-700">{reais(totACsaldo)}</td>
