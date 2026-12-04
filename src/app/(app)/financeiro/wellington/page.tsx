@@ -172,7 +172,11 @@ export default async function PainelWellington({ searchParams }: { searchParams:
     <>
       <Cabecalho titulo="Painel Wellington"
         sub="Visão executiva das obrigações da CAD. Para que o Wellington saiba quanto e por que transferir."
-        acoes={<div className="flex gap-2">
+        acoes={<div className="flex flex-wrap gap-2">
+          <a href={`/financeiro/wellington/excel?quando=${quando}${sp.obra ? `&obra=${sp.obra}` : ''}`}
+            className="inline-flex items-center rounded-md bg-ok-600 px-3 py-2 text-sm font-semibold text-white hover:bg-ok-700">
+            ⬇ Excel para o Wellington
+          </a>
           <CopiarTexto texto={resumo} rotulo="Copiar resumo" />
           <BaixarCSV nome={`painel-wellington-${hoje}`}
             cabecalho={['Nº', 'Favorecido', 'Categoria', 'Descrição', 'Obra', 'Vencimento', 'Prazo', 'Valor']}
