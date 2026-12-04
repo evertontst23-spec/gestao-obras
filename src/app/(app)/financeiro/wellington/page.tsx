@@ -137,8 +137,11 @@ export default async function PainelWellington({ searchParams }: { searchParams:
   const qp = (over: Partial<Filtro>) => {
     const q = new URLSearchParams();
     const atual: Filtro = { quando, obra: sp.obra, tipo: sp.tipo };
-    const merged = { ...atual, ...over };
-    Object.entries(merged).forEach(([k, v]) => { if (v) q.set(k, v); });
+    const merged: Partial<Filtro> = { ...atual, ...over };
+    (Object.keys(merged) as (keyof Filtro)[]).forEach((k) => {
+      const v = merged[k];
+      if (typeof v === 'string' && v.length > 0) q.set(k, v);
+    });
     const s = q.toString();
     return s ? `/financeiro/wellington?${s}` : '/financeiro/wellington';
   };
