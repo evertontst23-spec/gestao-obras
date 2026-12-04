@@ -181,18 +181,19 @@ export default async function PainelWellington({ searchParams }: { searchParams:
         </div>} />
       <AbasFinanceiro atual="wellington" />
 
-      {/* HERO */}
-      <section className="mb-6 overflow-hidden rounded-xl border border-concreto-800 bg-gradient-to-br from-concreto-900 to-concreto-800 p-8 text-superficie shadow-lg">
+      {/* HERO — cores absolutas para funcionar em qualquer tema (claro/escuro/cad/petroleo) */}
+      <section className="mb-6 overflow-hidden rounded-xl p-8 shadow-lg"
+        style={{ background: 'linear-gradient(135deg, #0f172a 0%, #1e293b 100%)', color: '#f8fafc' }}>
         <div className="flex flex-wrap items-end justify-between gap-6">
           <div>
-            <div className="text-[11px] font-semibold uppercase tracking-[0.2em] text-concreto-400">Total a transferir</div>
-            <div className="mt-2 font-mono text-5xl font-extrabold tracking-tight text-white sm:text-6xl lg:text-7xl">{reais(total)}</div>
-            <div className="mt-3 text-sm text-concreto-300">
-              <b className="text-white">{janela.rotulo}</b> · {janela.sub} · <b className="text-white">{lista.length}</b> título{lista.length === 1 ? '' : 's'}
+            <div className="text-[11px] font-semibold uppercase tracking-[0.2em]" style={{ color: '#94a3b8' }}>Total a transferir</div>
+            <div className="mt-2 font-mono text-5xl font-extrabold tracking-tight sm:text-6xl lg:text-7xl" style={{ color: '#ffffff' }}>{reais(total)}</div>
+            <div className="mt-3 text-sm" style={{ color: '#cbd5e1' }}>
+              <b style={{ color: '#ffffff' }}>{janela.rotulo}</b> · {janela.sub} · <b style={{ color: '#ffffff' }}>{lista.length}</b> título{lista.length === 1 ? '' : 's'}
               {sp.obra && obras ? ` · ${sp.obra === 'adm' ? 'Administração central' : obras.find((o) => o.id === sp.obra)?.codigo}` : ''}
             </div>
           </div>
-          <div className="text-right text-xs text-concreto-400">
+          <div className="text-right text-xs" style={{ color: '#94a3b8' }}>
             <div>Gerado em {fmtData(hoje)}</div>
             <div className="mt-1">Sistema: CAD · Gestão de Obras</div>
           </div>
