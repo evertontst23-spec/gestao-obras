@@ -13,6 +13,7 @@ export async function AbasDP({ atual, mes, v2 = false }: { atual: string; mes?: 
     ['correcoes', `Pedidos de correção${count ? ` (${count})` : ''}`, '/dp/correcoes', ['admin', 'rh']],
     ['folha', 'Folha', `/dp/folha${q}`, ['admin', 'rh', 'financeiro']],
     ['contra', 'Contracheques', `/dp/contracheques${q}`, ['admin', 'rh', 'financeiro']],
+    ['fech', 'Fechamento mensal', `/dp/fechamento${q}`, ['admin', 'rh', 'financeiro']],
     ['pag', 'Pagamentos', '/dp/pagamentos', ['admin', 'rh', 'financeiro']],
     ['benef', 'Benefícios', '/dp/beneficios', ['admin', 'rh', 'financeiro']],
     ['he', 'Horas extras e faltas', `/dp/horas-extras${q}`, ['admin', 'rh', 'financeiro']],
