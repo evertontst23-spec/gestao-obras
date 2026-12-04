@@ -90,8 +90,11 @@ export default async function PainelWellington({ searchParams }: { searchParams:
   }
   const catsOrd = [...porCat.entries()].sort((a, b) => b[1].total - a[1].total);
 
-  // Top 10 maiores títulos
-  const top = [...lista].sort((a, b) => b.valor - a.valor).slice(0, 10);
+  // Todos os compromissos, ordenados por vencimento (vencidos primeiro).
+  // O "top10" fica só para destacar os maiores no cabeçalho.
+  const porVencimento = [...lista].sort((a, b) => a.vencimento.localeCompare(b.vencimento) || b.valor - a.valor);
+  const top10 = [...lista].sort((a, b) => b.valor - a.valor).slice(0, 10);
+  const idsTop10 = new Set(top10.map((l) => l.id));
   const nomeFav = (l: L) => l.pagamentos?.titulo ?? l.fornecedores?.nome ?? l.favorecido ?? '—';
 
   // Timeline (próximos 6 blocos de 7 dias)
@@ -295,30 +298,36 @@ export default async function PainelWellington({ searchParams }: { searchParams:
           </div>
         </Cartao>
 
-        {/* TOP 10 MAIORES COMPROMISSOS */}
-        <Cartao titulo="Maiores compromissos (top 10)">
+        {/* LISTA COMPLETA */}
+        <Cartao titulo={`Todos os compromissos (${lista.length} título${lista.length === 1 ? '' : 's'}, em ordem de vencimento)`}>
           <div className="overflow-x-auto"><table className="tabela whitespace-nowrap text-sm">
             <thead><tr>
-              <th className="w-8">#</th><th>Descrição</th><th>Favorecido</th><th>Obra</th><th>Vencimento</th><th className="text-right">Valor</th>
+              <th>Vencimento</th><th>Descrição</th><th>Favorecido</th><th>Obra</th><th className="text-right">Valor</th>
             </tr></thead>
             <tbody>
-              {top.map((l, i) => {
+              {porVencimento.map((l) => {
                 const d = dias(l.vencimento);
                 const corPrazo = d < 0 ? 'text-atraso-700' : d === 0 ? 'text-atencao-800' : d <= 7 ? 'text-sinal-700' : 'text-concreto-600';
+                const ehTop = idsTop10.has(l.id);
                 return (
-                  <tr key={l.id}>
-                    <td className="text-concreto-400">{i + 1}</td>
-                    <td><Link className="link font-semibold" href={`/financeiro/lancamentos/${l.id}`}>{l.descricao}</Link>
-                      <div className="text-xs text-concreto-500">{codLanc(l.numero)} · {CATEGORIAS_FIN[l.categoria] ?? l.categoria}</div></td>
+                  <tr key={l.id} className={ehTop ? 'bg-concreto-50/60' : ''}>
+                    <td className="text-xs"><div className="font-mono">{fmtData(l.vencimento)}</div><div className={`text-[11px] font-semibold ${corPrazo}`}>{prazo(l.vencimento)}</div></td>
+                    <td>
+                      <Link className="link font-semibold" href={`/financeiro/lancamentos/${l.id}`}>{l.descricao}</Link>
+                      {ehTop && <span className="ml-2 rounded bg-concreto-900 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white">TOP 10</span>}
+                      <div className="text-xs text-concreto-500">{codLanc(l.numero)} · {CATEGORIAS_FIN[l.categoria] ?? l.categoria}</div>
+                    </td>
                     <td className="text-xs">{nomeFav(l)}</td>
                     <td className="text-xs">{l.obras?.codigo ?? 'ADM'}</td>
-                    <td className="text-xs"><div className="font-mono">{fmtData(l.vencimento)}</div><div className={`text-[11px] font-semibold ${corPrazo}`}>{prazo(l.vencimento)}</div></td>
                     <td className="text-right font-mono font-semibold">{reais(l.valor)}</td>
                   </tr>);
               })}
+              <tr className="bg-concreto-900 font-semibold text-white">
+                <td colSpan={4} className="uppercase tracking-wider text-xs">Total</td>
+                <td className="text-right font-mono text-base">{reais(total)}</td>
+              </tr>
             </tbody>
           </table></div>
-          {lista.length > top.length && <p className="mt-3 text-xs text-concreto-500">Mostrando os 10 de {lista.length} títulos. Baixe o CSV para ver tudo ou use os filtros acima.</p>}
         </Cartao>
       </>)}
     </>
