@@ -360,7 +360,10 @@ export default async function Fechamento({ searchParams }: { searchParams: Promi
           ▸ Terceirizados / Parceiras &nbsp;<span className="text-xs font-normal text-concreto-500">{pessoalTerc.length} pessoa(s) — saldo {reais(totTCsaldo)}</span>
         </summary>
         <div className="border-t border-concreto-200 p-4">
-          <p className="mb-3 text-xs text-concreto-500">Pessoal da A2 Engenharia, Mundial, IDERES e FÊNIX. <b>A2 e Mundial</b>: 40% adto no dia 20 + 60% saldo no dia 05. <b>IDERES e FÊNIX</b>: 50% + 50%. Encargos (INSS, FGTS) são das empresas deles, não da CAD.</p>
+          <p className="mb-3 text-xs text-concreto-500">
+            CLT das empresas <b>A2 Engenharia, Mundial, IDERES e FÊNIX</b>. A CAD paga o <b>valor cheio (bruto), sem desconto</b> — INSS e FGTS são obrigação das empresas em que eles têm o vínculo CLT (lá na folha deles).<br/>
+            Regra quinzenal: <b>A2 e Mundial</b> → 40% adto dia 20 + 60% saldo dia 05. <b>IDERES e FÊNIX</b> → 50% + 50%.
+          </p>
           {!pessoalTerc.length ? <Vazio>Nenhum terceirizado/parceira com adto neste mês.</Vazio> : (
             <table className="tabela text-sm">
               <thead><tr>
@@ -404,7 +407,10 @@ export default async function Fechamento({ searchParams }: { searchParams: Promi
           ▸ Encargos a recolher (CLT — empresa) &nbsp;<span className="text-xs font-normal text-concreto-500">FGTS {reais(fgtsEmpresa)} · GPS {reais(gps)}</span>
         </summary>
         <div className="border-t border-concreto-200 p-4">
-          <p className="mb-3 text-xs text-concreto-500">Encargos PATRONAIS — a empresa recolhe ao governo, não aparece no contracheque do funcionário. Regime atual: <b>{aliq.rotulo}</b>.</p>
+          <p className="mb-3 text-xs text-concreto-500">
+            Encargos PATRONAIS da CAD — só incide sobre os <b>{ccs.length} CLT próprios da CAD</b>. PJ, Contrato e Terceirizados/Parceiras <b>não geram encargo pra CAD</b> (os CLT terceirizados têm encargos pagos pela A2, Mundial, IDERES ou FÊNIX, lá na folha deles).<br/>
+            Regime tributário atual: <b>{aliq.rotulo}</b>.
+          </p>
           <table className="tabela text-sm">
             <thead><tr><th>Item</th><th className="text-right">Base</th><th className="text-right">Alíquota</th><th className="text-right">Valor</th></tr></thead>
             <tbody>
