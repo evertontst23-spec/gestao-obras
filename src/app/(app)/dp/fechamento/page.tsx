@@ -56,9 +56,15 @@ export default async function Fechamento({ searchParams }: { searchParams: Promi
   const sp = await searchParams;
   const { supabase } = await exigirPapel('admin', 'rh', 'financeiro');
 
-  const mes = sp.mes && /^\d{4}-\d{2}$/.test(sp.mes) ? sp.mes : mesAtual();
   const regime: Regime = sp.regime === 'presumido' ? 'presumido' : 'simples';
   const aliq = aliquotasPatronais(regime);
+
+  // Meses que têm contracheque
+  const { data: compsRaw } = await supabase.from('contracheques').select('competencia');
+  const compsUnicas = [...new Set((compsRaw ?? []).map((c) => c.competencia.slice(0, 7)))].sort().reverse();
+
+  // mês padrão = o mais recente com contracheque; se não houver nenhum, mês atual
+  const mes = sp.mes && /^\d{4}-\d{2}$/.test(sp.mes) ? sp.mes : (compsUnicas[0] ?? mesAtual());
   const compIni = `${mes}-01`;
   const [a, m] = mes.split('-').map(Number);
   const compFim = new Date(Date.UTC(a, m, 0)).toISOString().slice(0, 10);
@@ -146,16 +152,16 @@ export default async function Fechamento({ searchParams }: { searchParams: Promi
         acoes={<BotaoImprimir rotulo="Imprimir / PDF" />} />
       <AbasDP atual="fech" mes={mes} />
 
-      <div className="nao-imprimir mb-4 flex flex-wrap items-center gap-3 text-sm">
-        <div className="flex items-center gap-1">
-          <span className="font-semibold text-concreto-600">Mês:</span>
-          <form className="flex items-center gap-1"><input type="month" name="mes" defaultValue={mes} className="entrada w-auto py-1.5" />{regime !== 'simples' && <input type="hidden" name="regime" value={regime} />}<button className="rounded-md border border-concreto-300 bg-superficie px-2 py-1.5 font-semibold">ir</button></form>
-        </div>
-        <div className="flex items-center gap-1">
-          <span className="font-semibold text-concreto-600">Regime tributário:</span>
-          <Link href={`/dp/fechamento?mes=${mes}&regime=simples`} className={`rounded-md border px-3 py-1.5 text-sm font-semibold ${regime === 'simples' ? 'border-sinal-500 bg-sinal-500 text-white' : 'border-concreto-300 bg-superficie text-concreto-700 hover:border-sinal-400'}`}>Simples Nacional</Link>
-          <Link href={`/dp/fechamento?mes=${mes}&regime=presumido`} className={`rounded-md border px-3 py-1.5 text-sm font-semibold ${regime === 'presumido' ? 'border-sinal-500 bg-sinal-500 text-white' : 'border-concreto-300 bg-superficie text-concreto-700 hover:border-sinal-400'}`}>Lucro Presumido</Link>
-        </div>
+      <div className="nao-imprimir mb-4 flex flex-wrap items-center gap-2 text-sm">
+        <span className="font-semibold text-concreto-600">Mês:</span>
+        {compsUnicas.map((c) => (
+          <Link key={c} href={`/dp/fechamento?mes=${c}${regime !== 'simples' ? `&regime=${regime}` : ''}`} className={`rounded-md border px-3 py-1.5 text-sm font-semibold capitalize ${c === mes ? 'border-sinal-500 bg-sinal-500 text-white' : 'border-concreto-300 bg-superficie text-concreto-700 hover:border-sinal-400'}`}>{nomeMes(c)}</Link>))}
+        <form className="flex items-center gap-1"><input type="month" name="mes" defaultValue={mes} className="entrada w-auto py-1.5" />{regime !== 'simples' && <input type="hidden" name="regime" value={regime} />}<button className="rounded-md border border-concreto-300 bg-superficie px-2 py-1.5 font-semibold">ir</button></form>
+      </div>
+      <div className="nao-imprimir mb-4 flex flex-wrap items-center gap-2 text-sm">
+        <span className="font-semibold text-concreto-600">Regime tributário:</span>
+        <Link href={`/dp/fechamento?mes=${mes}&regime=simples`} className={`rounded-md border px-3 py-1.5 text-sm font-semibold ${regime === 'simples' ? 'border-sinal-500 bg-sinal-500 text-white' : 'border-concreto-300 bg-superficie text-concreto-700 hover:border-sinal-400'}`}>Simples Nacional</Link>
+        <Link href={`/dp/fechamento?mes=${mes}&regime=presumido`} className={`rounded-md border px-3 py-1.5 text-sm font-semibold ${regime === 'presumido' ? 'border-sinal-500 bg-sinal-500 text-white' : 'border-concreto-300 bg-superficie text-concreto-700 hover:border-sinal-400'}`}>Lucro Presumido</Link>
       </div>
 
       {/* ===== TOTAL DESTACADO ===== */}
