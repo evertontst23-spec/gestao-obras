@@ -52,8 +52,35 @@ const linhaFn = (l: SRow, aoRemover?: (id: string, descricao: string) => void, r
   );
 };
 
+type Ordem = 'venc_asc' | 'venc_desc' | 'valor_asc' | 'valor_desc';
+type Filtros = { tipo?: string; situacao?: string; obra?: string; mes?: string; restrito?: string; q?: string; ordem?: string };
+
+function urlCom(filtros: Filtros, nova: Partial<Filtros>) {
+  const q = new URLSearchParams();
+  const merged: Filtros = { ...filtros, ...nova };
+  (Object.keys(merged) as (keyof Filtros)[]).forEach((k) => {
+    const v = merged[k]; if (typeof v === 'string' && v.length > 0) q.set(k, v);
+  });
+  const s = q.toString();
+  return s ? `/financeiro/lancamentos?${s}` : '/financeiro/lancamentos';
+}
+function CabecalhoOrdem({ rotulo, colOrdem, atual, filtros, align = 'left' }: { rotulo: string; colOrdem: 'venc' | 'valor'; atual: Ordem; filtros: Filtros; align?: 'left' | 'right' }) {
+  const ascKey = (colOrdem + '_asc') as Ordem;
+  const descKey = (colOrdem + '_desc') as Ordem;
+  const ehAsc = atual === ascKey;
+  const ehDesc = atual === descKey;
+  const proxima: Ordem = ehAsc ? descKey : ascKey;
+  const seta = ehAsc ? ' ▲' : ehDesc ? ' ▼' : ' ↕';
+  const classe = `cursor-pointer select-none hover:text-sinal-700 ${ehAsc || ehDesc ? 'text-sinal-700' : ''}`;
+  return (
+    <Link href={urlCom(filtros, { ordem: proxima })} className={classe} title={`Ordenar por ${rotulo.toLowerCase()}`}
+      style={align === 'right' ? { display: 'inline-block', width: '100%', textAlign: 'right' } : undefined}>
+      {rotulo}<span className="text-xs text-concreto-400">{seta}</span>
+    </Link>);
+}
+
 /** Lista de contas com seleção: marca o que vai pagar, baixa a planilha do C6, anexa o comprovante e dá baixa em lote. */
-export function ContasPagaveis({ grupos, totReceita, totDespesa }: { grupos: SGrupo[]; totReceita: number; totDespesa: number }) {
+export function ContasPagaveis({ grupos, totReceita, totDespesa, ordem = 'venc_asc', filtros = {} }: { grupos: SGrupo[]; totReceita: number; totDespesa: number; ordem?: Ordem; filtros?: Filtros }) {
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [modo, setModo] = useState<'baixa' | null>(null);
   const [dataPg, setDataPg] = useState(hojeISO());
@@ -100,7 +127,12 @@ export function ContasPagaveis({ grupos, totReceita, totDespesa }: { grupos: SGr
       <div className="overflow-x-auto rounded-lg border border-concreto-200 bg-superficie"><table className="tabela">
         <thead><tr>
           {pagaveis.length > 0 && <th className="w-8"><input type="checkbox" checked={todasMarcadas} onChange={marcarTodas} title="Marcar todas as pagáveis" aria-label="Marcar todas" /></th>}
-          <th>Vencimento</th><th>Descrição</th><th>Obra</th><th className="text-right">Valor</th><th>Situação</th><th className="w-20"></th>
+          <th><CabecalhoOrdem rotulo="Vencimento" colOrdem="venc" atual={ordem} filtros={filtros} /></th>
+          <th>Descrição</th>
+          <th>Obra</th>
+          <th className="text-right"><CabecalhoOrdem rotulo="Valor" colOrdem="valor" atual={ordem} filtros={filtros} align="right" /></th>
+          <th>Situação</th>
+          <th className="w-20"></th>
         </tr></thead>
         <tbody>
           {grupos.map((g) => {
