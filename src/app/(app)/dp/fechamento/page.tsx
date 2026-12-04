@@ -4,6 +4,7 @@ import { AbasDP, mesAtual, nomeMes } from '@/components/AbasDP';
 import { reais } from '@/lib/dominio';
 import { BotaoImprimir } from '@/components/BotaoImprimir';
 import { BaixarCSV } from '@/components/BaixarCSV';
+import { ResumoWellington } from '@/components/ResumoWellington';
 import Link from 'next/link';
 
 export const metadata = { title: 'Fechamento mensal' };
@@ -178,46 +179,18 @@ export default async function Fechamento({ searchParams }: { searchParams: Promi
         </div>
       </Cartao>
 
-      {/* ===== RESUMO PARA WELLINGTON (destaque) ===== */}
+      {/* ===== RESUMO PARA WELLINGTON (interativo) ===== */}
       <Cartao titulo="Resumo para Wellington" className="mb-5">
-        <table className="tabela text-sm">
-          <thead><tr><th>O que vai ser pago</th><th className="text-right">Pessoas</th><th className="text-right">Valor</th></tr></thead>
-          <tbody>
-            <tr>
-              <td>Saldos CLT (05/12) — já descontado adto de 20/11</td>
-              <td className="text-right font-mono text-xs text-concreto-500">{ccs.length}</td>
-              <td className="text-right font-mono">{reais(cltSaldo)}</td>
-            </tr>
-            <tr>
-              <td>PJ — Amanda, Gemerson, Samuel (prestadores por contrato)</td>
-              <td className="text-right font-mono text-xs text-concreto-500">{acordosPJ.length}</td>
-              <td className="text-right font-mono">{reais(totPJsaldo)}</td>
-            </tr>
-            <tr>
-              <td>Acordo — Marcelo, Laércio, Gilvanido, João Vitor</td>
-              <td className="text-right font-mono text-xs text-concreto-500">{acordosAC.length}</td>
-              <td className="text-right font-mono">{reais(totACsaldo)}</td>
-            </tr>
-            <tr>
-              <td>FGTS (GRF) — 8% sobre base FGTS</td>
-              <td></td>
-              <td className="text-right font-mono">{reais(fgtsEmpresa)}</td>
-            </tr>
-            <tr>
-              <td>INSS (GPS) — patronal + empregado</td>
-              <td></td>
-              <td className="text-right font-mono">{reais(gps)}</td>
-            </tr>
-            <tr className="bg-ok-50 text-base font-bold">
-              <td>TOTAL — valor que precisa chegar na conta</td>
-              <td className="text-right font-mono">{ccs.length + acordosPJ.length + acordosAC.length}</td>
-              <td className="text-right font-mono text-ok-700">{reais(saidaCaixa)}</td>
-            </tr>
-          </tbody>
-        </table>
-        <p className="mt-3 text-xs text-concreto-500">
-          Adto de 20/11 já pago: <b>{reais(cltAdto + totPJadto + totACadto)}</b> — esse valor <b>não</b> entra no total acima porque já saiu.
-        </p>
+        <ResumoWellington
+          linhas={[
+            { id: 'clt', rotulo: 'Saldos CLT (05/12) — já descontado adto de 20/11', pessoas: ccs.length, valor: cltSaldo, grupo: 'funcionarios' },
+            { id: 'pj', rotulo: 'PJ — prestadores por contrato (Amanda, Gemerson, Samuel)', pessoas: acordosPJ.length, valor: totPJsaldo, grupo: 'funcionarios' },
+            { id: 'acordo', rotulo: 'Acordo — Marcelo, Laércio, Gilvanido, João Vitor, Gêneson', pessoas: acordosAC.length, valor: totACsaldo, grupo: 'funcionarios' },
+            { id: 'fgts', rotulo: 'FGTS (GRF) — 8% sobre base FGTS', valor: fgtsEmpresa, grupo: 'encargos' },
+            { id: 'inss', rotulo: `INSS (GPS) — patronal + empregado${aliq.terceiros > 0 ? ' + terceiros' : ''}`, valor: gps, grupo: 'encargos' },
+          ]}
+          adtoPago={cltAdto + totPJadto + totACadto}
+        />
       </Cartao>
 
       {/* ===== DETALHE — tudo em <details> (expandir/recolher) ===== */}
