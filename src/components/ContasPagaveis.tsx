@@ -89,8 +89,9 @@ export function ContasPagaveis({ grupos, totReceita, totDespesa, ordem = 'venc_a
   const [removendo, setRemovendo] = useState<string | null>(null);
   const router = useRouter();
   const [pending, startTransition] = useTransition();
-  // estado "digitando" do input de texto (q, valor_min, valor_max, datas), para só filtrar
-  // quando o usuario pausa (debounce curto) — selects/situação aplicam imediatamente.
+  const [maisFiltros, setMaisFiltros] = useState<boolean>(
+    !!(filtros.venc_de || filtros.venc_ate || filtros.valor_min || filtros.valor_max)
+  );
   const [draftQ, setDraftQ] = useState(filtros.q ?? '');
   const [draftVencDe, setDraftVencDe] = useState(filtros.venc_de ?? '');
   const [draftVencAte, setDraftVencAte] = useState(filtros.venc_ate ?? '');
@@ -101,11 +102,18 @@ export function ContasPagaveis({ grupos, totReceita, totDespesa, ordem = 'venc_a
     const url = construirUrl({ ...filtros, restrito: restrito ? '1' : filtros.restrito }, nova);
     startTransition(() => router.push(url));
   }
-  function aplicarBusca() {
-    aplicar({ q: draftQ.trim() || undefined, venc_de: draftVencDe || undefined, venc_ate: draftVencAte || undefined,
+  function aplicarAvancados() {
+    aplicar({ venc_de: draftVencDe || undefined, venc_ate: draftVencAte || undefined,
              valor_min: draftValorMin || undefined, valor_max: draftValorMax || undefined });
   }
-  const classeFiltro = 'entrada w-full px-1 py-0.5 text-[11px] font-normal text-concreto-800';
+  function limparTudo() {
+    setDraftQ(''); setDraftVencDe(''); setDraftVencAte(''); setDraftValorMin(''); setDraftValorMax('');
+    startTransition(() => router.push(restrito ? '/financeiro/lancamentos?restrito=1' : '/financeiro/lancamentos'));
+  }
+
+  const temFiltroAtivo = !!(filtros.q || filtros.tipo || filtros.obra || filtros.mes || filtros.ordem
+    || filtros.venc_de || filtros.venc_ate || filtros.valor_min || filtros.valor_max
+    || (filtros.situacao && filtros.situacao !== 'abertos'));
 
   async function removerLancamento(id: string, descricao: string) {
     const motivo = window.prompt(`Remover o lançamento "${descricao}"?\n\nO lançamento fica cancelado (com histórico); não some do banco.\nMotivo (mínimo 5 caracteres):`);
@@ -145,71 +153,100 @@ export function ContasPagaveis({ grupos, totReceita, totDespesa, ordem = 'venc_a
 
   return (
     <>
+      {/* Painel de filtros */}
+      <div className="nao-imprimir mb-4 rounded-lg border border-concreto-200 bg-superficie p-3 shadow-cartao">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {/* Busca */}
+          <label className="col-span-1 flex flex-col gap-1 sm:col-span-2 lg:col-span-2">
+            <span className="text-[11px] font-semibold uppercase tracking-wide text-concreto-500">Buscar</span>
+            <input type="search" value={draftQ} placeholder="descrição, favorecido, fornecedor ou nº"
+              className="entrada"
+              onChange={(e) => setDraftQ(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter') aplicar({ q: draftQ.trim() || undefined }); }}
+              onBlur={() => aplicar({ q: draftQ.trim() || undefined })} />
+          </label>
+          {/* Obra */}
+          <label className="flex flex-col gap-1">
+            <span className="text-[11px] font-semibold uppercase tracking-wide text-concreto-500">Obra</span>
+            <select value={filtros.obra ?? ''} className="entrada"
+              onChange={(e) => aplicar({ obra: e.target.value || undefined })}>
+              <option value="">Todas as obras</option>
+              <option value="adm">Administração central</option>
+              {obras.map((o) => <option key={o.id} value={o.id}>{o.codigo}</option>)}
+            </select>
+          </label>
+          {/* Situação */}
+          <label className="flex flex-col gap-1">
+            <span className="text-[11px] font-semibold uppercase tracking-wide text-concreto-500">Situação</span>
+            <select value={filtros.situacao ?? 'abertos'} className="entrada"
+              onChange={(e) => aplicar({ situacao: e.target.value })}>
+              <option value="abertos">Em aberto</option>
+              <option value="vencidos">Vencidos</option>
+              <option value="liquidados">Pagos / recebidos</option>
+              <option value="cancelados">Cancelados</option>
+              <option value="todos">Todos</option>
+            </select>
+          </label>
+        </div>
+
+        {maisFiltros && (
+          <div className="mt-3 grid grid-cols-1 gap-3 border-t border-concreto-100 pt-3 sm:grid-cols-2 lg:grid-cols-4">
+            {/* Vencimento de */}
+            <label className="flex flex-col gap-1">
+              <span className="text-[11px] font-semibold uppercase tracking-wide text-concreto-500">Vencimento de</span>
+              <input type="date" value={draftVencDe} className="entrada"
+                onChange={(e) => { setDraftVencDe(e.target.value); aplicar({ venc_de: e.target.value || undefined }); }} />
+            </label>
+            {/* Vencimento até */}
+            <label className="flex flex-col gap-1">
+              <span className="text-[11px] font-semibold uppercase tracking-wide text-concreto-500">Vencimento até</span>
+              <input type="date" value={draftVencAte} className="entrada"
+                onChange={(e) => { setDraftVencAte(e.target.value); aplicar({ venc_ate: e.target.value || undefined }); }} />
+            </label>
+            {/* Valor mínimo */}
+            <label className="flex flex-col gap-1">
+              <span className="text-[11px] font-semibold uppercase tracking-wide text-concreto-500">Valor mínimo</span>
+              <input type="text" inputMode="decimal" value={draftValorMin} placeholder="R$ 0,00" className="entrada"
+                onChange={(e) => setDraftValorMin(e.target.value)}
+                onBlur={aplicarAvancados}
+                onKeyDown={(e) => { if (e.key === 'Enter') aplicarAvancados(); }} />
+            </label>
+            {/* Valor máximo */}
+            <label className="flex flex-col gap-1">
+              <span className="text-[11px] font-semibold uppercase tracking-wide text-concreto-500">Valor máximo</span>
+              <input type="text" inputMode="decimal" value={draftValorMax} placeholder="R$ 0,00" className="entrada"
+                onChange={(e) => setDraftValorMax(e.target.value)}
+                onBlur={aplicarAvancados}
+                onKeyDown={(e) => { if (e.key === 'Enter') aplicarAvancados(); }} />
+            </label>
+          </div>)}
+
+        <div className="mt-3 flex items-center justify-between gap-3 border-t border-concreto-100 pt-3">
+          <button type="button" onClick={() => setMaisFiltros((v) => !v)}
+            className="text-xs font-semibold text-sinal-700 hover:text-sinal-800">
+            {maisFiltros ? '− Menos filtros' : '+ Mais filtros (vencimento, valor)'}
+          </button>
+          <div className="flex items-center gap-3">
+            {pending && <span className="text-xs text-concreto-500">filtrando…</span>}
+            {temFiltroAtivo && (
+              <button type="button" onClick={limparTudo}
+                className="rounded-md border border-concreto-300 bg-superficie px-3 py-1 text-xs font-semibold text-concreto-700 hover:bg-concreto-50">
+                Limpar filtros
+              </button>)}
+          </div>
+        </div>
+      </div>
+
       <div className="overflow-x-auto rounded-lg border border-concreto-200 bg-superficie"><table className="tabela">
         <thead>
           <tr>
-            {pagaveis.length > 0 && <th className="w-8" rowSpan={2}><input type="checkbox" checked={todasMarcadas} onChange={marcarTodas} title="Marcar todas as pagáveis" aria-label="Marcar todas" /></th>}
+            {pagaveis.length > 0 && <th className="w-8"><input type="checkbox" checked={todasMarcadas} onChange={marcarTodas} title="Marcar todas as pagáveis" aria-label="Marcar todas" /></th>}
             <th><CabecalhoOrdem rotulo="Vencimento" colOrdem="venc" atual={ordem} filtros={filtros} /></th>
             <th>Descrição</th>
             <th>Obra</th>
             <th className="text-right"><CabecalhoOrdem rotulo="Valor" colOrdem="valor" atual={ordem} filtros={filtros} align="right" /></th>
             <th>Situação</th>
             <th className="w-20"></th>
-          </tr>
-          <tr className="nao-imprimir bg-concreto-50 text-[11px] font-normal">
-            {/* Vencimento: intervalo de datas */}
-            <th className="px-1">
-              <div className="flex flex-col gap-0.5">
-                <input type="date" value={draftVencDe} className={classeFiltro}
-                  title="Vencimento de"
-                  onChange={(e) => { setDraftVencDe(e.target.value); startTransition(() => aplicar({ venc_de: e.target.value || undefined })); }} />
-                <input type="date" value={draftVencAte} className={classeFiltro}
-                  title="Vencimento até"
-                  onChange={(e) => { setDraftVencAte(e.target.value); startTransition(() => aplicar({ venc_ate: e.target.value || undefined })); }} />
-              </div>
-            </th>
-            {/* Descrição: busca livre */}
-            <th className="px-1">
-              <input type="search" value={draftQ} placeholder="Buscar descrição, favorecido, nº…"
-                className={classeFiltro}
-                onChange={(e) => setDraftQ(e.target.value)}
-                onKeyDown={(e) => { if (e.key === 'Enter') aplicarBusca(); }}
-                onBlur={aplicarBusca} />
-            </th>
-            {/* Obra: dropdown */}
-            <th className="px-1">
-              <select value={filtros.obra ?? ''} className={classeFiltro}
-                onChange={(e) => aplicar({ obra: e.target.value || undefined })}>
-                <option value="">Todas</option>
-                <option value="adm">ADM</option>
-                {obras.map((o) => <option key={o.id} value={o.id}>{o.codigo}</option>)}
-              </select>
-            </th>
-            {/* Valor: faixa */}
-            <th className="px-1">
-              <div className="flex gap-0.5">
-                <input type="text" inputMode="decimal" value={draftValorMin} placeholder="mín" className={classeFiltro}
-                  onChange={(e) => setDraftValorMin(e.target.value)} onBlur={aplicarBusca}
-                  onKeyDown={(e) => { if (e.key === 'Enter') aplicarBusca(); }} />
-                <input type="text" inputMode="decimal" value={draftValorMax} placeholder="máx" className={classeFiltro}
-                  onChange={(e) => setDraftValorMax(e.target.value)} onBlur={aplicarBusca}
-                  onKeyDown={(e) => { if (e.key === 'Enter') aplicarBusca(); }} />
-              </div>
-            </th>
-            {/* Situação: dropdown */}
-            <th className="px-1">
-              <select value={filtros.situacao ?? 'abertos'} className={classeFiltro}
-                onChange={(e) => aplicar({ situacao: e.target.value })}>
-                <option value="abertos">Em aberto</option>
-                <option value="vencidos">Vencidos</option>
-                <option value="liquidados">Pagos</option>
-                <option value="cancelados">Cancelados</option>
-                <option value="todos">Todos</option>
-              </select>
-            </th>
-            <th className="px-1 text-right">
-              {pending && <span className="text-[10px] text-concreto-400">filtrando…</span>}
-            </th>
           </tr>
         </thead>
         <tbody>
