@@ -68,8 +68,8 @@ export function ContasPagaveis({ grupos, totReceita, totDespesa }: { grupos: SGr
     const fd = new FormData();
     fd.append('id', id);
     fd.append('motivo', m);
-    const res = await cancelarLancamento({}, fd);
-    if ('erro' in res && res.erro) {
+    const res = await cancelarLancamento(null, fd);
+    if (res && res.erro) {
       alert('Erro ao remover: ' + res.erro);
       setRemovendo(null);
       return;
