@@ -92,6 +92,20 @@ export default async function Fechamento({ searchParams }: { searchParams: Promi
       adtoPorFunc.set(it.funcionario_id, (adtoPorFunc.get(it.funcionario_id) ?? 0) + Number(it.valor));
     });
   }
+  // Saldo real informado pela parceira (quando difere do 60% teórico, por falta, DSR, benefícios etc.)
+  // Procura um pagamento tipo 'saldo' do período (não cancelado); se achar, usa o valor do item como
+  // saldo do funcionário em vez do cálculo automático valor_mes - adto.
+  const { data: pgtosSaldo } = await supabase.from('pagamentos').select('id').eq('tipo', 'saldo').neq('status', 'cancelado')
+    .eq('periodo_inicio', compIni).eq('periodo_fim', compFim);
+  const pgSaldoIds = (pgtosSaldo ?? []).map((p) => p.id);
+  const saldoInformadoPorFunc = new Map<string, number>();
+  if (pgSaldoIds.length) {
+    const { data: itens } = await supabase.from('pagamento_itens').select('funcionario_id, valor, removido').in('pagamento_id', pgSaldoIds);
+    (itens ?? []).forEach((it) => {
+      if (it.removido || !it.funcionario_id) return;
+      saldoInformadoPorFunc.set(it.funcionario_id, (saldoInformadoPorFunc.get(it.funcionario_id) ?? 0) + Number(it.valor));
+    });
+  }
   const diasDoMes = new Date(Date.UTC(a, m, 0)).getUTCDate();
   const diasTrabalhados = (adm: string | null, dem: string | null) => {
     const inicio = adm && adm > compIni ? adm : compIni;
@@ -149,7 +163,15 @@ export default async function Fechamento({ searchParams }: { searchParams: Promi
   // Totais PJ/Acordo/Terceiros
   const acordosPJ = acordos.filter((a) => a.vinculo === 'pj');
   const acordosAC = acordos.filter((a) => a.vinculo === 'acordo');
-  const saldoAcordo = (f: FuncAcordo) => Math.max(0, f.valor_mes - f.adto_20_11);
+  // Saldo a pagar no fechamento: usa o valor do pagamento 'saldo' do período quando houver
+  // (caso a parceira ou a contabilidade tenha informado um valor diferente do 60% teórico).
+  // Caso contrário, saldo = valor do mês - adiantamento.
+  const saldoAcordo = (f: FuncAcordo) => {
+    const informado = saldoInformadoPorFunc.get(f.id);
+    if (informado !== undefined) return informado;
+    return Math.max(0, f.valor_mes - f.adto_20_11);
+  };
+  const temSaldoInformado = (f: FuncAcordo) => saldoInformadoPorFunc.has(f.id);
   const totPJbruto = acordosPJ.reduce((s, f) => s + f.valor_mes, 0);
   const totPJadto = acordosPJ.reduce((s, f) => s + f.adto_20_11, 0);
   const totPJsaldo = acordosPJ.reduce((s, f) => s + saldoAcordo(f), 0);
@@ -386,7 +408,10 @@ export default async function Fechamento({ searchParams }: { searchParams: Promi
                     <td className="text-right text-xs text-concreto-500">{regra40 ? '40/60' : '50/50'}</td>
                     <td className="text-right font-mono">{reais(f.valor_mes)}</td>
                     <td className="text-right font-mono text-concreto-500">{f.adto_20_11 > 0 ? `−${reais(f.adto_20_11)}` : '—'}</td>
-                    <td className="text-right font-mono font-bold text-ok-700">{reais(saldoAcordo(f))}</td>
+                    <td className="text-right font-mono font-bold text-ok-700">
+                      {reais(saldoAcordo(f))}
+                      {temSaldoInformado(f) && <Selo cor="bg-sinal-100 text-sinal-700">INFORMADO</Selo>}
+                    </td>
                   </tr>
                   );
                 })}
