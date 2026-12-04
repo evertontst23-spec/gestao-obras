@@ -47,6 +47,9 @@ type FuncAcordo = {
   salario_efetivo: number | null;
   data_admissao: string | null;
   data_demissao: string | null;
+  empregador_nome?: string | null;
+  empregador_tipo?: string | null;
+  funcao_nome?: string | null;
   adto_20_11: number;
   dias_trabalhados: number;
   dias_do_mes: number;
@@ -74,10 +77,10 @@ export default async function Fechamento({ searchParams }: { searchParams: Promi
   const { data: ccsRaw } = await supabase.from('v_contracheques').select('funcionario_nome, cpf, total_vencimentos_v, inss_v, adiantamento_v, liquido_v, base_inss_v, base_fgts_v, rescisao, data_demissao').eq('competencia', compIni).order('funcionario_nome');
   const ccs = (ccsRaw ?? []) as CcLinha[];
 
-  // 2) PJ e acordo
+  // 2) PJ, acordo (contrato) e terceirizados/parceiros (CAD paga 50% adto + 50% saldo)
   const { data: pjAcordo } = await supabase.from('v_funcionarios')
-    .select('id, nome, vinculo, salario_efetivo, data_admissao, data_demissao').in('vinculo', ['pj', 'acordo'])
-    .filter('empregador_nome', 'ilike', 'CAD%').order('vinculo').order('nome');
+    .select('id, nome, vinculo, salario_efetivo, data_admissao, data_demissao, empregador_nome, empregador_tipo, funcao_nome')
+    .filter('ativo', 'eq', true);
   const { data: pgtos } = await supabase.from('pagamentos').select('id').eq('tipo', 'adiantamento').eq('status', 'pago')
     .gte('data_pagamento', compIni).lte('data_pagamento', compFim);
   const pgIds = (pgtos ?? []).map((p) => p.id);
@@ -98,18 +101,29 @@ export default async function Fechamento({ searchParams }: { searchParams: Promi
     const d2 = new Date(fim + 'T00:00:00Z');
     return Math.floor((d2.getTime() - d1.getTime()) / 86400000) + 1;
   };
-  const acordos: FuncAcordo[] = (pjAcordo ?? []).map((f) => {
+  const todosAcordos: FuncAcordo[] = (pjAcordo ?? []).map((f) => {
     const dias = diasTrabalhados(f.data_admissao, f.data_demissao);
     const salarioCheio = Number(f.salario_efetivo ?? 0);
-    const valorMes = dias >= diasDoMes ? salarioCheio : Math.round((salarioCheio * dias / diasDoMes) * 100) / 100;
+    const adtoFunc = adtoPorFunc.get(f.id) ?? 0;
+    // Para PJ e contrato próprio da CAD: proporcional aos dias
+    // Para terceirizado/parceira: CAD complementa 50% (adto × 2)
+    const ehParceira = f.vinculo === 'clt_parceira' || f.vinculo === 'terceirizado';
+    const valorMes = ehParceira
+      ? (salarioCheio > 0 ? salarioCheio : adtoFunc * 2)
+      : (dias >= diasDoMes ? salarioCheio : Math.round((salarioCheio * dias / diasDoMes) * 100) / 100);
     return {
       id: f.id, nome: f.nome, vinculo: f.vinculo,
       salario_efetivo: f.salario_efetivo,
       data_admissao: f.data_admissao, data_demissao: f.data_demissao,
-      adto_20_11: adtoPorFunc.get(f.id) ?? 0,
+      empregador_nome: f.empregador_nome, empregador_tipo: f.empregador_tipo, funcao_nome: f.funcao_nome,
+      adto_20_11: adtoFunc,
       dias_trabalhados: dias, dias_do_mes: diasDoMes, valor_mes: valorMes,
     };
-  }).filter((a) => a.dias_trabalhados > 0);
+  });
+  // CAD: só PJ e Contrato ativos com dias no mês
+  const acordos: FuncAcordo[] = todosAcordos.filter((f) => (f.vinculo === 'pj' || f.vinculo === 'acordo') && f.dias_trabalhados > 0);
+  // Terceirizados/parceiras: pagos pela CAD como adto quinzenal + saldo (só quem recebeu adto)
+  const pessoalTerc: FuncAcordo[] = todosAcordos.filter((f) => (f.vinculo === 'clt_parceira' || f.vinculo === 'terceirizado') && f.adto_20_11 > 0);
 
   // Totais CLT
   const sumCLT = <K extends keyof CcLinha>(k: K) => ccs.reduce((s, l) => s + Number(l[k] ?? 0), 0);
@@ -126,7 +140,7 @@ export default async function Fechamento({ searchParams }: { searchParams: Promi
   const inssPatronalTotal = inssPatronal + rat + terceiros;
   const gps = inssPatronalTotal + cltInss;
 
-  // Totais PJ/Acordo
+  // Totais PJ/Acordo/Terceiros
   const acordosPJ = acordos.filter((a) => a.vinculo === 'pj');
   const acordosAC = acordos.filter((a) => a.vinculo === 'acordo');
   const saldoAcordo = (f: FuncAcordo) => Math.max(0, f.valor_mes - f.adto_20_11);
@@ -136,14 +150,19 @@ export default async function Fechamento({ searchParams }: { searchParams: Promi
   const totACbruto = acordosAC.reduce((s, f) => s + f.valor_mes, 0);
   const totACadto = acordosAC.reduce((s, f) => s + f.adto_20_11, 0);
   const totACsaldo = acordosAC.reduce((s, f) => s + saldoAcordo(f), 0);
+  // Terceirizados / parceiras — CAD paga 50% adto quinzenal + 50% saldo
+  const totTCbruto = pessoalTerc.reduce((s, f) => s + f.valor_mes, 0);
+  const totTCadto = pessoalTerc.reduce((s, f) => s + f.adto_20_11, 0);
+  const totTCsaldo = pessoalTerc.reduce((s, f) => s + saldoAcordo(f), 0);
 
-  const saidaCaixa = cltSaldo + totPJsaldo + totACsaldo + fgtsEmpresa + gps;
+  const saidaCaixa = cltSaldo + totPJsaldo + totACsaldo + totTCsaldo + fgtsEmpresa + gps;
 
-  const csvCab = ['Categoria', 'Funcionário', 'CPF', 'Bruto / Salário', 'INSS empregado', 'Adto 20/11', 'Saldo a pagar 05/12'];
+  const csvCab = ['Categoria', 'Empresa', 'Funcionário', 'CPF', 'Bruto / Salário', 'INSS empregado', 'Adto 20/11', 'Saldo a pagar 05/12'];
   const csv = [
-    ...ccs.map((l) => ['CLT', l.funcionario_nome, l.cpf ?? '', l.total_vencimentos_v, l.inss_v, l.adiantamento_v, l.liquido_v]),
-    ...acordosPJ.map((f) => ['PJ', f.nome, '', Number(f.salario_efetivo ?? 0), 0, f.adto_20_11, saldoAcordo(f)]),
-    ...acordosAC.map((f) => ['Contrato', f.nome, '', Number(f.salario_efetivo ?? 0), 0, f.adto_20_11, saldoAcordo(f)]),
+    ...ccs.map((l) => ['CLT CAD', 'CAD', l.funcionario_nome, l.cpf ?? '', l.total_vencimentos_v, l.inss_v, l.adiantamento_v, l.liquido_v]),
+    ...acordosPJ.map((f) => ['PJ', 'CAD', f.nome, '', Number(f.salario_efetivo ?? 0), 0, f.adto_20_11, saldoAcordo(f)]),
+    ...acordosAC.map((f) => ['Contrato', 'CAD', f.nome, '', Number(f.salario_efetivo ?? 0), 0, f.adto_20_11, saldoAcordo(f)]),
+    ...pessoalTerc.map((f) => ['Terceirizado/Parceira', f.empregador_nome ?? '', f.nome, '', Number(f.salario_efetivo ?? 0), 0, f.adto_20_11, saldoAcordo(f)]),
   ];
 
   return (
@@ -173,7 +192,7 @@ export default async function Fechamento({ searchParams }: { searchParams: Promi
             <div className="text-xs text-concreto-500">pagamentos + encargos a recolher</div>
           </div>
           <div className="text-xs text-concreto-600 leading-relaxed">
-            <div><b>Pagar aos funcionários (05/12):</b> {reais(cltSaldo + totPJsaldo + totACsaldo)}</div>
+            <div><b>Pagar aos funcionários (05/12):</b> {reais(cltSaldo + totPJsaldo + totACsaldo + totTCsaldo)}</div>
             <div><b>Recolher ao governo:</b> {reais(fgtsEmpresa + gps)} &nbsp; <span className="text-concreto-500">(regime: {aliq.rotulo})</span></div>
           </div>
         </div>
@@ -183,9 +202,10 @@ export default async function Fechamento({ searchParams }: { searchParams: Promi
       <Cartao titulo="Resumo para Wellington" className="mb-5">
         <ResumoWellington
           linhas={[
-            { id: 'clt', rotulo: 'Saldos CLT (05/12) — já descontado adto de 20/11', pessoas: ccs.length, valor: cltSaldo, grupo: 'funcionarios' },
+            { id: 'clt', rotulo: 'CLT CAD — saldos 05/12 (já descontado adto de 20/11)', pessoas: ccs.length, valor: cltSaldo, grupo: 'funcionarios' },
             { id: 'pj', rotulo: 'PJ — prestadores por contrato (Amanda, Gemerson, Samuel)', pessoas: acordosPJ.length, valor: totPJsaldo, grupo: 'funcionarios' },
             { id: 'acordo', rotulo: 'Contrato — Marcelo, Laércio, Gilvanido, João Vitor, Gêneson', pessoas: acordosAC.length, valor: totACsaldo, grupo: 'funcionarios' },
+            { id: 'terceiros', rotulo: 'Terceirizados / Parceiras — A2, IDERES, FÊNIX, Mundial (saldo 50%)', pessoas: pessoalTerc.length, valor: totTCsaldo, grupo: 'funcionarios' },
             { id: 'fgts', rotulo: 'FGTS (GRF) — 8% sobre base FGTS', valor: fgtsEmpresa, grupo: 'encargos' },
             { id: 'inss_patronal', rotulo: `INSS patronal (empresa) — ${((aliq.inss + aliq.rat + aliq.terceiros) * 100).toFixed(1)}% sobre base INSS${aliq.terceiros > 0 ? ' (patronal + RAT + terceiros)' : ' (patronal + RAT)'}`, valor: inssPatronalTotal, grupo: 'encargos' },
             { id: 'inss_empregado', rotulo: 'INSS empregado — descontado do funcionário na folha', valor: cltInss, grupo: 'encargos' },
@@ -322,6 +342,45 @@ export default async function Fechamento({ searchParams }: { searchParams: Promi
                   <td className="text-right font-mono">{reais(totACbruto)}</td>
                   <td className="text-right font-mono">−{reais(totACadto)}</td>
                   <td className="text-right font-mono text-ok-700">{reais(totACsaldo)}</td>
+                </tr>
+              </tbody>
+            </table>
+          )}
+        </div>
+      </details>
+
+      <details className="mb-3 rounded-lg border border-concreto-200 bg-superficie">
+        <summary className="cursor-pointer select-none px-4 py-3 font-semibold text-concreto-800 hover:bg-concreto-50">
+          ▸ Terceirizados / Parceiras &nbsp;<span className="text-xs font-normal text-concreto-500">{pessoalTerc.length} pessoa(s) — saldo {reais(totTCsaldo)}</span>
+        </summary>
+        <div className="border-t border-concreto-200 p-4">
+          <p className="mb-3 text-xs text-concreto-500">Pessoal da A2 Engenharia, Mundial, IDERES e FÊNIX. A CAD paga 50% como adto quinzenal (20/11) + 50% como saldo (05/12). Encargos (INSS, FGTS) são das empresas deles, não da CAD.</p>
+          {!pessoalTerc.length ? <Vazio>Nenhum terceirizado/parceira com adto neste mês.</Vazio> : (
+            <table className="tabela text-sm">
+              <thead><tr>
+                <th>Funcionário</th>
+                <th>Empresa</th>
+                <th>Função</th>
+                <th className="text-right">Valor mensal</th>
+                <th className="text-right">Adto 20/11</th>
+                <th className="text-right">Saldo 05/12</th>
+              </tr></thead>
+              <tbody>
+                {pessoalTerc.map((f) => (
+                  <tr key={f.id}>
+                    <td><Link href={`/cadastros/funcionarios/${f.id}`} className="font-semibold text-sinal-700 hover:underline">{f.nome}</Link></td>
+                    <td className="text-xs">{f.empregador_nome}</td>
+                    <td className="text-xs text-concreto-500">{f.funcao_nome}</td>
+                    <td className="text-right font-mono">{reais(f.valor_mes)}</td>
+                    <td className="text-right font-mono text-concreto-500">{f.adto_20_11 > 0 ? `−${reais(f.adto_20_11)}` : '—'}</td>
+                    <td className="text-right font-mono font-bold text-ok-700">{reais(saldoAcordo(f))}</td>
+                  </tr>
+                ))}
+                <tr className="bg-concreto-50 font-semibold">
+                  <td colSpan={3}>Totais Terceirizados / Parceiras</td>
+                  <td className="text-right font-mono">{reais(totTCbruto)}</td>
+                  <td className="text-right font-mono">−{reais(totTCadto)}</td>
+                  <td className="text-right font-mono text-ok-700">{reais(totTCsaldo)}</td>
                 </tr>
               </tbody>
             </table>
