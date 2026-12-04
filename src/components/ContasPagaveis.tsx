@@ -19,39 +19,92 @@ export type SGrupoPag = { kind: 'pag'; key: string; pag: string; titulo: string;
 export type SGrupoTransf = { kind: 'transf'; key: string; venc: string; material: string; fluxo: string; obra: string; valor: number; recebeu: boolean };
 export type SGrupo = SGrupoPag | SGrupoTransf | { kind: 'row'; key: string; row: SRow };
 
+/** Metadados compactos (código · categoria · favorecido · obra · origem). Uma linha só. */
+function metadados(l: SRow) {
+  const bits: string[] = [codLanc(l.numero), CATEGORIAS_FIN[l.categoria] ?? l.categoria];
+  if (l.fornecedor) bits.push(l.fornecedor); else if (l.favorecido) bits.push(l.favorecido);
+  if (l.origem !== 'manual') bits.push(`via ${ORIGEM_LANC[l.origem]}`);
+  return bits.join(' · ');
+}
+
+/** Desktop: linha compacta de tabela. */
 const linhaFn = (l: SRow, aoRemover?: (id: string, descricao: string) => void, removendo?: string | null) => {
   const s = situacaoLanc(l, hojeISO());
   const podeRemover = l.status === 'aberto' && l.origem !== 'oc' && l.origem !== 'bm';
+  const faltaBoleto = l.status === 'aberto' && l.tipo === 'despesa' && !l.boleto;
+  const faltaComp = l.status === 'liquidado' && l.tipo === 'despesa' && !l.comprovante;
   return (
     <>
-      <td className="whitespace-nowrap font-mono text-sm">{data(l.vencimento)}</td>
-      <td><Link href={`/financeiro/lancamentos/${l.id}`} className="link">{l.descricao}</Link>
-        <div className="text-xs text-concreto-500">{codLanc(l.numero)} • {CATEGORIAS_FIN[l.categoria]}{l.fornecedor ? ` • ${l.fornecedor}` : l.favorecido ? ` • ${l.favorecido}` : ''}{l.origem !== 'manual' && ` • via ${ORIGEM_LANC[l.origem]}`}</div></td>
-      <td className="whitespace-nowrap text-xs">{l.obra}</td>
-      <td className={`whitespace-nowrap text-right font-mono font-semibold ${l.tipo === 'receita' ? 'text-ok-700' : 'text-atraso-700'}`}>{l.tipo === 'receita' ? '+' : '−'}{reais(l.valor)}</td>
-      <td className="whitespace-nowrap"><Selo cor={s.cor}>{s.rotulo}</Selo>
-        {l.status === 'aberto' && l.tipo === 'despesa' && (l.boleto
-          ? <span className="ml-1 text-xs text-ok-700" title="Boleto anexado">📄</span>
-          : <Link href={`/financeiro/lancamentos/${l.id}`} className="ml-1 text-[11px] font-semibold text-atencao-800">sem boleto</Link>)}
-        {l.status === 'liquidado' && l.tipo === 'despesa' && (l.comprovante
-          ? <span className="ml-1 text-xs text-ok-700" title="Comprovante anexado">📎</span>
-          : <Link href={`/financeiro/lancamentos/${l.id}`} className="ml-1 text-[11px] font-semibold text-atencao-800">sem comprovante</Link>)}</td>
-      <td className="whitespace-nowrap text-right">
+      <td className="whitespace-nowrap py-3 align-top font-mono text-sm">{data(l.vencimento)}</td>
+      <td className="py-3 align-top">
+        <Link href={`/financeiro/lancamentos/${l.id}`} className="link font-semibold">{l.descricao}</Link>
+        <div className="mt-0.5 text-xs text-concreto-500">{metadados(l)}</div>
+      </td>
+      <td className="whitespace-nowrap py-3 align-top text-xs text-concreto-700">{l.obra}</td>
+      <td className={`whitespace-nowrap py-3 align-top text-right font-mono font-semibold ${l.tipo === 'receita' ? 'text-ok-700' : 'text-atraso-700'}`}>{l.tipo === 'receita' ? '+' : '−'}{reais(l.valor)}</td>
+      <td className="whitespace-nowrap py-3 align-top">
+        <Selo cor={s.cor}>{s.rotulo}</Selo>
+        {(faltaBoleto || faltaComp) && (
+          <Link href={`/financeiro/lancamentos/${l.id}`} className="ml-1 text-[11px] font-semibold text-atencao-800" title={faltaBoleto ? 'Sem boleto anexado' : 'Sem comprovante anexado'}>⚠</Link>)}
+      </td>
+      <td className="whitespace-nowrap py-3 align-top text-right">
         {podeRemover && aoRemover && (
-          <button
-            type="button"
+          <button type="button"
             onClick={() => aoRemover(l.id, l.descricao)}
             disabled={removendo === l.id}
             className="rounded px-1.5 py-0.5 text-xs font-semibold text-atraso-700 hover:bg-atraso-50 disabled:opacity-50"
-            title="Remover este lançamento (precisa informar um motivo)"
-            aria-label={`Remover ${l.descricao}`}
-          >
-            {removendo === l.id ? '…' : '× remover'}
+            title="Remover lançamento">
+            {removendo === l.id ? '…' : '×'}
           </button>)}
       </td>
     </>
   );
 };
+
+/** Mobile: um card por lançamento. */
+function cardLinha(l: SRow, hoje: string, aoRemover?: (id: string, descricao: string) => void, removendo?: string | null,
+                  marcada?: boolean, alterna?: (id: string) => void) {
+  const s = situacaoLanc(l, hoje);
+  const podeRemover = l.status === 'aberto' && l.origem !== 'oc' && l.origem !== 'bm';
+  const faltaBoleto = l.status === 'aberto' && l.tipo === 'despesa' && !l.boleto;
+  const faltaComp = l.status === 'liquidado' && l.tipo === 'despesa' && !l.comprovante;
+  const bordaCor = l.status === 'cancelado' ? 'border-concreto-200'
+    : s.rotulo === 'Vencido' ? 'border-l-atraso-500'
+    : s.rotulo === 'Vence hoje' ? 'border-l-atencao-500'
+    : 'border-l-concreto-300';
+  return (
+    <div className={`rounded-lg border border-concreto-200 ${bordaCor} border-l-4 bg-superficie p-3 shadow-sm`}>
+      <div className="flex items-start gap-3">
+        {l.pagavel && alterna && (
+          <input type="checkbox" checked={!!marcada} onChange={() => alterna(l.id)}
+            aria-label={`Marcar ${l.descricao}`} className="mt-1" />)}
+        <div className="min-w-0 flex-1">
+          <div className="flex items-baseline justify-between gap-2">
+            <div className="font-mono text-xs text-concreto-600">{data(l.vencimento)}</div>
+            <div className={`whitespace-nowrap font-mono text-base font-bold ${l.tipo === 'receita' ? 'text-ok-700' : 'text-atraso-700'}`}>
+              {l.tipo === 'receita' ? '+' : '−'}{reais(l.valor)}
+            </div>
+          </div>
+          <Link href={`/financeiro/lancamentos/${l.id}`} className="mt-1 block font-semibold text-concreto-900 hover:text-sinal-700">
+            {l.descricao}
+          </Link>
+          <div className="mt-1 text-[11px] text-concreto-500">{metadados(l)}</div>
+          <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+            <Selo cor={s.cor}>{s.rotulo}</Selo>
+            <span className="text-concreto-500">· {l.obra}</span>
+            {(faltaBoleto || faltaComp) && (
+              <Link href={`/financeiro/lancamentos/${l.id}`} className="font-semibold text-atencao-800">⚠ {faltaBoleto ? 'sem boleto' : 'sem comprovante'}</Link>)}
+            <span className="flex-1" />
+            {podeRemover && aoRemover && (
+              <button type="button" onClick={() => aoRemover(l.id, l.descricao)} disabled={removendo === l.id}
+                className="rounded px-2 py-0.5 text-xs font-semibold text-atraso-700 hover:bg-atraso-50 disabled:opacity-50">
+                {removendo === l.id ? '…' : '× remover'}
+              </button>)}
+          </div>
+        </div>
+      </div>
+    </div>);
+}
 
 type Ordem = 'venc_asc' | 'venc_desc' | 'valor_asc' | 'valor_desc';
 type Filtros = { tipo?: string; situacao?: string; obra?: string; mes?: string; restrito?: string; q?: string; ordem?: string; venc_de?: string; venc_ate?: string; valor_min?: string; valor_max?: string };
@@ -237,7 +290,50 @@ export function ContasPagaveis({ grupos, totReceita, totDespesa, ordem = 'venc_a
         </div>
       </div>
 
-      <div className="overflow-x-auto rounded-lg border border-concreto-200 bg-superficie"><table className="tabela">
+      {/* MOBILE: lista de cards (até lg) */}
+      <div className="space-y-2 lg:hidden">
+        {pagaveis.length > 0 && (
+          <label className="flex items-center gap-2 px-1 text-xs text-concreto-600">
+            <input type="checkbox" checked={todasMarcadas} onChange={marcarTodas} />
+            Marcar todas pagáveis ({pagaveis.length})
+          </label>)}
+        {grupos.map((g) => {
+          if (g.kind === 'transf') return (
+            <div key={g.key} className="rounded-lg border border-sky-200 bg-sky-50/40 p-3">
+              <div className="flex items-baseline justify-between gap-2">
+                <div className="font-mono text-xs text-concreto-600">{data(g.venc)}</div>
+                <div className={`font-mono text-base font-bold ${g.recebeu ? 'text-atraso-700' : 'text-ok-700'}`}>{g.recebeu ? '−' : '+'}{reais(g.valor)}</div>
+              </div>
+              <Link href="/suprimentos/estoque#transferencias" className="mt-1 block font-semibold text-concreto-900">{g.material}</Link>
+              <div className="mt-1 text-[11px] text-concreto-500">Transferência de material · {g.fluxo}</div>
+              <div className="mt-2"><Selo cor="bg-sky-100 text-sky-800">{g.recebeu ? 'Custo recebido' : 'Custo enviado'}</Selo></div>
+            </div>);
+          if (g.kind === 'pag') return (
+            <div key={g.key} className="rounded-lg border border-concreto-200 bg-superficie p-3 shadow-sm">
+              <div className="flex items-baseline justify-between gap-2">
+                <div className="font-mono text-xs text-concreto-600">{data(g.venc)}</div>
+                <div className="font-mono text-base font-bold text-atraso-700">−{reais(g.valor)}</div>
+              </div>
+              <Link href={`/dp/pagamentos/${g.pag}`} className="mt-1 block font-semibold text-concreto-900">{g.titulo}</Link>
+              <div className="mt-1 text-[11px] text-concreto-500">{g.count} conta(s){g.quem ? ` · ${g.quem}` : ''}</div>
+              <div className="mt-2 flex items-center gap-2"><Selo cor={g.cor}>{g.rotulo}</Selo><span className="text-xs text-concreto-500">· {g.obra}</span></div>
+            </div>);
+          return (
+            <div key={g.key}>{cardLinha(g.row, hojeISO(), removerLancamento, removendo, sel.has(g.row.id), alterna)}</div>);
+        })}
+        <div className="rounded-lg border border-concreto-300 bg-concreto-50 p-3 text-sm font-semibold">
+          <div className="flex justify-between"><span>Totais da lista</span>
+            <span className="font-mono">
+              <span className="text-ok-700">+{reais(totReceita)}</span>
+              <span className="mx-1 text-concreto-300">/</span>
+              <span className="text-atraso-700">−{reais(totDespesa)}</span>
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* DESKTOP: tabela */}
+      <div className="hidden overflow-x-auto rounded-lg border border-concreto-200 bg-superficie lg:block"><table className="tabela">
         <thead>
           <tr>
             {pagaveis.length > 0 && <th className="w-8"><input type="checkbox" checked={todasMarcadas} onChange={marcarTodas} title="Marcar todas as pagáveis" aria-label="Marcar todas" /></th>}
