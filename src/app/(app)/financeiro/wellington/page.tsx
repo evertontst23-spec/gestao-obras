@@ -1,24 +1,24 @@
 import Link from 'next/link';
 import { exigirPapel } from '@/lib/sessao';
-import { Cabecalho, Cartao, Selo, Vazio } from '@/components/ui';
+import { Cabecalho, Cartao, Vazio } from '@/components/ui';
 import { AbasFinanceiro } from '@/components/AbasFinanceiro';
 import { BotaoImprimir } from '@/components/BotaoImprimir';
 import { BaixarCSV } from '@/components/BaixarCSV';
 import { CopiarTexto } from '@/components/CopiarTexto';
 import { CATEGORIAS_FIN, codLanc, reais } from '@/lib/dominio';
-import { data, hojeISO, somarDias } from '@/lib/formato';
+import { data as fmtData, hojeISO, somarDias } from '@/lib/formato';
 
 export const metadata = { title: 'Painel Wellington' };
 
 type Filtro = { quando?: string; obra?: string };
 
 const JANELAS: Record<string, { rotulo: string; sub: string; dias: number | null }> = {
-  'tudo':     { rotulo: 'Tudo em aberto',    sub: 'vencidos e a vencer', dias: null },
-  'vencidos': { rotulo: 'Só os vencidos',    sub: 'passaram da data',    dias: 0 },
-  'hoje':     { rotulo: 'Vencidos + hoje',   sub: 'o que sai hoje',      dias: 0 },
-  '7':        { rotulo: 'Próximos 7 dias',   sub: 'incluindo vencidos',  dias: 7 },
-  '15':       { rotulo: 'Próximos 15 dias',  sub: 'incluindo vencidos',  dias: 15 },
-  '30':       { rotulo: 'Próximos 30 dias',  sub: 'incluindo vencidos',  dias: 30 },
+  'tudo':     { rotulo: 'Tudo em aberto',    sub: 'vencidos e a vencer, sem limite de prazo', dias: null },
+  'vencidos': { rotulo: 'Só os vencidos',    sub: 'contas que passaram da data',              dias: 0 },
+  'hoje':     { rotulo: 'Vencidos + hoje',   sub: 'o que sai hoje',                           dias: 0 },
+  '7':        { rotulo: 'Próximos 7 dias',   sub: 'vencidos + a vencer até 7 dias',           dias: 7 },
+  '15':       { rotulo: 'Próximos 15 dias',  sub: 'vencidos + a vencer até 15 dias',          dias: 15 },
+  '30':       { rotulo: 'Próximos 30 dias',  sub: 'vencidos + a vencer até 30 dias',          dias: 30 },
 };
 
 export default async function PainelWellington({ searchParams }: { searchParams: Promise<Filtro> }) {
@@ -30,10 +30,8 @@ export default async function PainelWellington({ searchParams }: { searchParams:
 
   const [{ data: lancs }, { data: obras }] = await Promise.all([
     supabase.from('lancamentos')
-      .select('id, numero, tipo, categoria, descricao, favorecido, valor, vencimento, origem, pix, obra_id, fornecedores(nome, pix), obras(codigo, nome), pagamentos(titulo)')
-      .eq('status', 'aberto')
-      .eq('restrito', false)
-      .eq('tipo', 'despesa')
+      .select('id, numero, tipo, categoria, descricao, favorecido, valor, vencimento, obra_id, fornecedores(nome), obras(codigo, nome), pagamentos(titulo)')
+      .eq('status', 'aberto').eq('restrito', false).eq('tipo', 'despesa')
       .order('vencimento'),
     supabase.from('obras').select('id, codigo, nome').order('codigo'),
   ]);
@@ -41,15 +39,14 @@ export default async function PainelWellington({ searchParams }: { searchParams:
   type L = {
     id: string; numero: number; categoria: string;
     descricao: string; favorecido: string | null; valor: number; vencimento: string;
-    origem: string; pix: string | null; obra_id: string | null;
-    fornecedores: { nome: string; pix: string | null } | null;
+    obra_id: string | null;
+    fornecedores: { nome: string } | null;
     obras: { codigo: string; nome: string } | null;
     pagamentos: { titulo: string } | null;
   };
-
   const todos = (lancs ?? []).map((l) => ({
     ...l, valor: Number(l.valor),
-    fornecedores: l.fornecedores as unknown as { nome: string; pix: string | null } | null,
+    fornecedores: l.fornecedores as unknown as { nome: string } | null,
     obras: l.obras as unknown as { codigo: string; nome: string } | null,
     pagamentos: l.pagamentos as unknown as { titulo: string } | null,
   })) as L[];
@@ -58,87 +55,70 @@ export default async function PainelWellington({ searchParams }: { searchParams:
     if (sp.obra === 'adm' && l.obra_id !== null) return false;
     if (sp.obra && sp.obra !== 'adm' && l.obra_id !== sp.obra) return false;
     if (janela.dias === null) return true;
-    const limite = somarDias(hoje, janela.dias);
-    return l.vencimento <= limite;
+    return l.vencimento <= somarDias(hoje, janela.dias);
   };
-
   const lista = todos.filter(noFiltro);
 
-  // Breakdown
   const soma = (a: L[]) => a.reduce((s, l) => s + l.valor, 0);
-  const d7 = somarDias(hoje, 7);
+  const d7 = somarDias(hoje, 7), d14 = somarDias(hoje, 14), d30 = somarDias(hoje, 30);
   const vencidos = lista.filter((l) => l.vencimento < hoje);
   const hj = lista.filter((l) => l.vencimento === hoje);
   const em7 = lista.filter((l) => l.vencimento > hoje && l.vencimento <= d7);
-  const depois = lista.filter((l) => l.vencimento > d7);
+  const em8_14 = lista.filter((l) => l.vencimento > d7 && l.vencimento <= d14);
+  const em15_30 = lista.filter((l) => l.vencimento > d14 && l.vencimento <= d30);
+  const depois = lista.filter((l) => l.vencimento > d30);
   const total = soma(lista);
+  const pct = (v: number) => total > 0 ? (v / total) * 100 : 0;
 
-  // Agrupar por favorecido (quem recebe o Pix)
-  type Favorecido = {
-    chave: string;
-    nome: string;
-    pix: string | null;
-    lancamentos: L[];
-    total: number;
-    maisAntigo: string; // vencimento mais antigo (vencidos primeiro)
-  };
-  const chaveFav = (l: L) => (
-    l.pagamentos?.titulo
-    ?? l.fornecedores?.nome
-    ?? l.favorecido
-    ?? 'Sem favorecido'
-  );
-  const pixDe = (l: L) => l.pix ?? l.fornecedores?.pix ?? null;
-
-  const grupos = new Map<string, Favorecido>();
+  // Por obra
+  type Agg = { nome: string; total: number; qtd: number };
+  const porObra = new Map<string, Agg>();
   for (const l of lista) {
-    const k = chaveFav(l);
-    if (!grupos.has(k)) grupos.set(k, { chave: k, nome: k, pix: pixDe(l), lancamentos: [], total: 0, maisAntigo: l.vencimento });
-    const g = grupos.get(k)!;
-    g.lancamentos.push(l);
-    g.total += l.valor;
-    if (!g.pix && pixDe(l)) g.pix = pixDe(l);
-    if (l.vencimento < g.maisAntigo) g.maisAntigo = l.vencimento;
+    const k = l.obras?.codigo ?? 'ADM';
+    const atual = porObra.get(k) ?? { nome: l.obras?.nome ?? 'Administração central', total: 0, qtd: 0 };
+    atual.total += l.valor; atual.qtd += 1; porObra.set(k, atual);
   }
-  // Ordem: vencidos primeiro; dentro disso, maior valor primeiro
-  const favorecidos = [...grupos.values()].sort((a, b) => {
-    const va = a.maisAntigo < hoje ? 0 : 1;
-    const vb = b.maisAntigo < hoje ? 0 : 1;
-    if (va !== vb) return va - vb;
-    if (a.maisAntigo !== b.maisAntigo) return a.maisAntigo < b.maisAntigo ? -1 : 1;
-    return b.total - a.total;
-  });
-  // Ordena lançamentos dentro de cada favorecido (vencimento ascendente, mais velhos primeiro)
-  favorecidos.forEach((f) => f.lancamentos.sort((a, b) => a.vencimento.localeCompare(b.vencimento)));
+  const obrasOrd = [...porObra.entries()].sort((a, b) => b[1].total - a[1].total);
+  const maxObra = Math.max(1, ...obrasOrd.map(([, a]) => a.total));
 
-  const semChave = favorecidos.filter((f) => !f.pix);
+  // Por categoria
+  const porCat = new Map<string, Agg>();
+  for (const l of lista) {
+    const k = CATEGORIAS_FIN[l.categoria] ?? l.categoria;
+    const atual = porCat.get(k) ?? { nome: k, total: 0, qtd: 0 };
+    atual.total += l.valor; atual.qtd += 1; porCat.set(k, atual);
+  }
+  const catsOrd = [...porCat.entries()].sort((a, b) => b[1].total - a[1].total);
 
+  // Top 10 maiores títulos
+  const top = [...lista].sort((a, b) => b.valor - a.valor).slice(0, 10);
+  const nomeFav = (l: L) => l.pagamentos?.titulo ?? l.fornecedores?.nome ?? l.favorecido ?? '—';
+
+  // Timeline (próximos 6 blocos de 7 dias)
+  type Semana = { ini: string; fim: string; rotulo: string; valor: number; qtd: number };
+  const semanas: Semana[] = [];
+  const vencidosSoma = soma(vencidos);
+  if (vencidosSoma > 0) semanas.push({ ini: 'past', fim: hoje, rotulo: 'Vencidos', valor: vencidosSoma, qtd: vencidos.length });
+  for (let i = 0; i < 5; i++) {
+    const ini = somarDias(hoje, i * 7);
+    const fim = somarDias(hoje, (i + 1) * 7 - 1);
+    const dentro = lista.filter((l) => l.vencimento >= ini && l.vencimento <= fim);
+    const rot = i === 0 ? 'Esta semana' : i === 1 ? 'Próxima semana' : `Semana ${i + 1}`;
+    semanas.push({ ini, fim, rotulo: rot, valor: soma(dentro), qtd: dentro.length });
+  }
+  const depois5sem = lista.filter((l) => l.vencimento > somarDias(hoje, 35));
+  if (depois5sem.length) semanas.push({ ini: somarDias(hoje, 36), fim: 'future', rotulo: 'Mais de 5 semanas', valor: soma(depois5sem), qtd: depois5sem.length });
+  const maxSem = Math.max(1, ...semanas.map((s) => s.valor));
+
+  // CSV
   const dias = (v: string) => {
     const a = new Date(v + 'T00:00:00Z'); const b = new Date(hoje + 'T00:00:00Z');
     return Math.round((a.getTime() - b.getTime()) / 86400000);
   };
-  const prazoTxt = (v: string) => {
-    const d = dias(v);
-    if (d < 0) return `vencido há ${-d} dia${-d === 1 ? '' : 's'}`;
-    if (d === 0) return 'vence hoje';
-    return `vence em ${d} dia${d === 1 ? '' : 's'}`;
-  };
-  const prazoCor = (v: string) => {
-    const d = dias(v);
-    if (d < 0) return 'bg-atraso-100 text-atraso-800';
-    if (d === 0) return 'bg-atencao-100 text-atencao-800';
-    if (d <= 7) return 'bg-sinal-100 text-sinal-800';
-    return 'bg-concreto-100 text-concreto-700';
-  };
-
-  // Barra de proporção (vencidos / hoje / 7 / depois)
-  const pct = (v: number) => total > 0 ? (v / total) * 100 : 0;
-
-  // CSV
+  const prazo = (v: string) => { const d = dias(v); return d < 0 ? `vencido há ${-d}d` : d === 0 ? 'hoje' : `em ${d}d`; };
   const csv = lista.map((l) => [
-    codLanc(l.numero), chaveFav(l), pixDe(l) ?? '',
-    CATEGORIAS_FIN[l.categoria] ?? l.categoria, l.descricao,
-    (l.obras?.codigo ?? 'ADM'), data(l.vencimento), prazoTxt(l.vencimento), l.valor,
+    codLanc(l.numero), nomeFav(l), CATEGORIAS_FIN[l.categoria] ?? l.categoria, l.descricao,
+    (l.obras?.codigo ?? 'ADM'), fmtData(l.vencimento), prazo(l.vencimento), l.valor,
   ]);
 
   const qp = (over: Partial<Filtro>) => {
@@ -146,77 +126,95 @@ export default async function PainelWellington({ searchParams }: { searchParams:
     const atual: Filtro = { quando, obra: sp.obra };
     const merged: Partial<Filtro> = { ...atual, ...over };
     (Object.keys(merged) as (keyof Filtro)[]).forEach((k) => {
-      const v = merged[k];
-      if (typeof v === 'string' && v.length > 0) q.set(k, v);
+      const v = merged[k]; if (typeof v === 'string' && v.length > 0) q.set(k, v);
     });
     const s = q.toString();
     return s ? `/financeiro/wellington?${s}` : '/financeiro/wellington';
   };
 
-  // Resumo copiável para WhatsApp
-  const resumoWhatsapp = `*Painel Wellington — ${janela.rotulo}*\n`
-    + `Total a pagar: *${reais(total)}* (${lista.length} título${lista.length === 1 ? '' : 's'}, ${favorecidos.length} favorecido${favorecidos.length === 1 ? '' : 's'})\n`
-    + (vencidos.length ? `• Vencidos: ${reais(soma(vencidos))} (${vencidos.length})\n` : '')
-    + (hj.length ? `• Hoje: ${reais(soma(hj))} (${hj.length})\n` : '')
-    + (em7.length ? `• Próximos 7 dias: ${reais(soma(em7))} (${em7.length})\n` : '')
-    + `\n` + favorecidos.map((f) => (
-      `${f.nome} — ${reais(f.total)}${f.pix ? `\nPix: ${f.pix}` : ''}\n`
-      + f.lancamentos.map((l) => `  • ${data(l.vencimento)} ${l.descricao} ${reais(l.valor)}`).join('\n')
-    )).join('\n\n');
+  // Resumo copiável para enviar ao Wellington
+  const resumo = `*Painel CAD — ${janela.rotulo}*\n`
+    + `Total a transferir: *${reais(total)}* (${lista.length} título${lista.length === 1 ? '' : 's'})\n\n`
+    + `Breakdown:\n`
+    + `• Vencidos: ${reais(vencidosSoma)} (${vencidos.length})\n`
+    + `• Hoje: ${reais(soma(hj))} (${hj.length})\n`
+    + `• Próximos 7 dias: ${reais(soma(em7))} (${em7.length})\n`
+    + `• 8-14 dias: ${reais(soma(em8_14))} (${em8_14.length})\n`
+    + `• 15-30 dias: ${reais(soma(em15_30))} (${em15_30.length})\n\n`
+    + `Por categoria:\n` + catsOrd.slice(0, 6).map(([c, v]) => `• ${c}: ${reais(v.total)}`).join('\n')
+    + `\n\nPor obra:\n` + obrasOrd.slice(0, 6).map(([c, v]) => `• ${c === 'ADM' ? 'Administração' : c}: ${reais(v.total)}`).join('\n');
+
+  // Paleta para pizza — cores neutras, hierárquicas
+  const paleta = ['#1f2937', '#ea580c', '#0891b2', '#7c3aed', '#059669', '#d97706', '#be185d', '#475569', '#4338ca', '#475569'];
+
+  // Pizza (SVG donut)
+  const raio = 70, strokeW = 28, cx = 80, cy = 80;
+  const circ = 2 * Math.PI * raio;
+  let acumPizza = 0;
+  const fatias = catsOrd.slice(0, 8).map(([nome, v], i) => {
+    const p = v.total / total;
+    const arco = p * circ;
+    const offset = -(acumPizza * circ);
+    acumPizza += p;
+    return { nome, valor: v.total, qtd: v.qtd, cor: paleta[i % paleta.length], arco, offset, p };
+  });
+  const outrosCat = catsOrd.slice(8);
+  if (outrosCat.length > 0) {
+    const vOutros = outrosCat.reduce((s, [, a]) => s + a.total, 0);
+    const p = vOutros / total;
+    fatias.push({ nome: 'Outros', valor: vOutros, qtd: outrosCat.length, cor: '#94a3b8', arco: p * circ, offset: -(acumPizza * circ), p });
+  }
 
   return (
     <>
       <Cabecalho titulo="Painel Wellington"
-        sub="Pagamentos de responsabilidade da CAD, organizados por favorecido para o Wellington executar via Pix."
+        sub="Visão executiva das obrigações da CAD. Para que o Wellington saiba quanto e por que transferir."
         acoes={<div className="flex gap-2">
-          <CopiarTexto texto={resumoWhatsapp} rotulo="Copiar resumo" />
+          <CopiarTexto texto={resumo} rotulo="Copiar resumo" />
           <BaixarCSV nome={`painel-wellington-${hoje}`}
-            cabecalho={['Nº', 'Favorecido', 'Chave Pix', 'Categoria', 'Descrição', 'Obra', 'Vencimento', 'Prazo', 'Valor']}
+            cabecalho={['Nº', 'Favorecido', 'Categoria', 'Descrição', 'Obra', 'Vencimento', 'Prazo', 'Valor']}
             linhas={csv} />
           <BotaoImprimir rotulo="Imprimir / PDF" />
         </div>} />
       <AbasFinanceiro atual="wellington" />
 
-      {/* HERO: total gigante + breakdown */}
-      <section className="mb-6 rounded-xl border-2 border-concreto-800 bg-superficie p-6 shadow-cartao">
+      {/* HERO */}
+      <section className="mb-6 overflow-hidden rounded-xl border border-concreto-800 bg-gradient-to-br from-concreto-900 to-concreto-800 p-8 text-superficie shadow-lg">
         <div className="flex flex-wrap items-end justify-between gap-6">
           <div>
-            <div className="text-xs font-semibold uppercase tracking-widest text-concreto-500">Total a pagar — {janela.rotulo}</div>
-            <div className="mt-1 font-mono text-5xl font-extrabold tracking-tight text-concreto-900 sm:text-6xl">{reais(total)}</div>
-            <div className="mt-2 text-sm text-concreto-600">
-              <b>{lista.length}</b> título{lista.length === 1 ? '' : 's'} · <b>{favorecidos.length}</b> favorecido{favorecidos.length === 1 ? '' : 's'}
-              {sp.obra && obras ? ` · filtrado por ${sp.obra === 'adm' ? 'Administração central' : obras.find((o) => o.id === sp.obra)?.codigo}` : ''}
+            <div className="text-[11px] font-semibold uppercase tracking-[0.2em] text-concreto-400">Total a transferir</div>
+            <div className="mt-2 font-mono text-5xl font-extrabold tracking-tight text-white sm:text-6xl lg:text-7xl">{reais(total)}</div>
+            <div className="mt-3 text-sm text-concreto-300">
+              <b className="text-white">{janela.rotulo}</b> · {janela.sub} · <b className="text-white">{lista.length}</b> título{lista.length === 1 ? '' : 's'}
+              {sp.obra && obras ? ` · ${sp.obra === 'adm' ? 'Administração central' : obras.find((o) => o.id === sp.obra)?.codigo}` : ''}
             </div>
           </div>
-          <div className="min-w-[280px] flex-1 space-y-2 text-sm">
-            {total > 0 && (<>
-              <div>
-                <div className="flex justify-between font-semibold"><span className="text-atraso-700">● Vencidos</span><span className="font-mono">{reais(soma(vencidos))} <span className="text-xs text-concreto-500">({vencidos.length})</span></span></div>
-                <div className="mt-0.5 h-2 rounded bg-concreto-100"><div className="h-2 rounded bg-atraso-500" style={{ width: `${pct(soma(vencidos))}%` }} /></div>
-              </div>
-              <div>
-                <div className="flex justify-between font-semibold"><span className="text-atencao-800">● Vence hoje</span><span className="font-mono">{reais(soma(hj))} <span className="text-xs text-concreto-500">({hj.length})</span></span></div>
-                <div className="mt-0.5 h-2 rounded bg-concreto-100"><div className="h-2 rounded bg-atencao-500" style={{ width: `${pct(soma(hj))}%` }} /></div>
-              </div>
-              <div>
-                <div className="flex justify-between font-semibold"><span className="text-sinal-700">● Próximos 7 dias</span><span className="font-mono">{reais(soma(em7))} <span className="text-xs text-concreto-500">({em7.length})</span></span></div>
-                <div className="mt-0.5 h-2 rounded bg-concreto-100"><div className="h-2 rounded bg-sinal-500" style={{ width: `${pct(soma(em7))}%` }} /></div>
-              </div>
-              {depois.length > 0 && (<div>
-                <div className="flex justify-between font-semibold"><span className="text-concreto-700">● Depois de 7 dias</span><span className="font-mono">{reais(soma(depois))} <span className="text-xs text-concreto-500">({depois.length})</span></span></div>
-                <div className="mt-0.5 h-2 rounded bg-concreto-100"><div className="h-2 rounded bg-concreto-400" style={{ width: `${pct(soma(depois))}%` }} /></div>
-              </div>)}
-            </>)}
+          <div className="text-right text-xs text-concreto-400">
+            <div>Gerado em {fmtData(hoje)}</div>
+            <div className="mt-1">Sistema: CAD · Gestão de Obras</div>
           </div>
         </div>
-        {semChave.length > 0 && (
-          <div className="nao-imprimir mt-4 rounded-md border border-atencao-300 bg-atencao-50 px-4 py-2 text-sm text-atencao-900">
-            ⚠ <b>{semChave.length} favorecido{semChave.length === 1 ? '' : 's'} sem chave Pix</b> cadastrada: {semChave.slice(0, 5).map((f) => f.nome).join(', ')}{semChave.length > 5 ? '…' : ''}. Abra o lançamento e informe a chave para o Wellington conseguir pagar.
-          </div>)}
+      </section>
+
+      {/* INDICADORES RÁPIDOS (4 cards) */}
+      <section className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {[
+          { rotulo: 'Vencidos', valor: vencidosSoma, qtd: vencidos.length, cor: 'text-atraso-700', borda: 'border-atraso-500', ponto: 'bg-atraso-500' },
+          { rotulo: 'Vence hoje', valor: soma(hj), qtd: hj.length, cor: 'text-atencao-800', borda: 'border-atencao-500', ponto: 'bg-atencao-500' },
+          { rotulo: 'Próximos 7 dias', valor: soma(em7), qtd: em7.length, cor: 'text-sinal-700', borda: 'border-sinal-500', ponto: 'bg-sinal-500' },
+          { rotulo: 'Entre 8 e 30 dias', valor: soma(em8_14) + soma(em15_30), qtd: em8_14.length + em15_30.length, cor: 'text-concreto-800', borda: 'border-concreto-400', ponto: 'bg-concreto-500' },
+        ].map((k) => (
+          <div key={k.rotulo} className={`rounded-lg border-l-4 ${k.borda} bg-superficie p-4 shadow-cartao`}>
+            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-concreto-500">
+              <span className={`h-2 w-2 rounded-full ${k.ponto}`} />{k.rotulo}
+            </div>
+            <div className={`mt-2 font-mono text-2xl font-extrabold ${k.cor}`}>{reais(k.valor)}</div>
+            <div className="mt-1 text-xs text-concreto-500">{k.qtd} título{k.qtd === 1 ? '' : 's'} · {pct(k.valor).toFixed(1).replace('.', ',')}% do total</div>
+          </div>))}
       </section>
 
       {/* Filtros */}
-      <div className="nao-imprimir mb-5 flex flex-wrap items-center gap-2 text-sm">
+      <div className="nao-imprimir mb-6 flex flex-wrap items-center gap-2 text-sm">
         <span className="self-center font-semibold text-concreto-600">Mostrar:</span>
         {Object.entries(JANELAS).map(([k, j]) => (
           <Link key={k} href={qp({ quando: k })}
@@ -234,60 +232,95 @@ export default async function PainelWellington({ searchParams }: { searchParams:
         </form>
       </div>
 
-      {/* Lista de favorecidos */}
-      {favorecidos.length === 0
-        ? <Vazio>Nada a pagar nesta janela.</Vazio>
-        : (
-          <div className="space-y-4">
-            {favorecidos.map((f, i) => {
-              const temVencido = f.lancamentos.some((l) => l.vencimento < hoje);
-              return (
-                <article key={f.chave} className={`rounded-xl border bg-superficie shadow-cartao ${temVencido ? 'border-atraso-300' : 'border-concreto-200'}`}>
-                  {/* Cabeçalho do favorecido */}
-                  <header className="flex flex-wrap items-start justify-between gap-4 border-b border-concreto-100 px-5 py-4">
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-3">
-                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-concreto-100 text-sm font-bold text-concreto-700">{String(i + 1).padStart(2, '0')}</div>
-                        <div className="min-w-0">
-                          <h3 className="truncate text-lg font-bold text-concreto-900">{f.nome}</h3>
-                          <div className="text-xs text-concreto-500">{f.lancamentos.length} título{f.lancamentos.length === 1 ? '' : 's'}{temVencido && <> · <span className="font-semibold text-atraso-700">com vencidos</span></>}</div>
-                        </div>
-                      </div>
-                      {f.pix ? (
-                        <div className="mt-3 flex flex-wrap items-center gap-2 nao-imprimir">
-                          <span className="text-xs font-semibold uppercase tracking-wide text-concreto-500">Pix</span>
-                          <code className="truncate rounded bg-concreto-100 px-2 py-1 font-mono text-sm text-concreto-900">{f.pix}</code>
-                          <CopiarTexto texto={f.pix} rotulo="Copiar" />
-                        </div>
-                      ) : (
-                        <div className="mt-3 text-xs font-semibold text-atencao-800 nao-imprimir">⚠ Sem chave Pix — abra um lançamento e informe.</div>
-                      )}
-                      {f.pix && <div className="so-imprimir mt-2 hidden text-xs text-concreto-600">Pix: <span className="font-mono">{f.pix}</span></div>}
-                    </div>
-                    <div className="text-right">
-                      <div className="text-[11px] font-semibold uppercase tracking-widest text-concreto-500">A pagar</div>
-                      <div className="font-mono text-2xl font-extrabold text-atraso-700">{reais(f.total)}</div>
-                    </div>
-                  </header>
+      {total === 0 ? <Vazio>Nenhuma obrigação nesta janela.</Vazio> : (<>
+        {/* PIZZA POR CATEGORIA + BARRAS POR OBRA */}
+        <div className="mb-6 grid gap-5 lg:grid-cols-2">
+          <Cartao titulo="Para onde vai o dinheiro (por categoria)">
+            {fatias.length === 0 ? <Vazio>Sem dados.</Vazio> : (
+              <div className="flex flex-wrap items-center gap-6">
+                <svg viewBox="0 0 160 160" width="160" height="160" className="shrink-0">
+                  <circle cx={cx} cy={cy} r={raio} fill="none" stroke="rgb(var(--concreto-100))" strokeWidth={strokeW} />
+                  {fatias.map((f, i) => (
+                    <circle key={i} cx={cx} cy={cy} r={raio} fill="none"
+                      stroke={f.cor} strokeWidth={strokeW}
+                      strokeDasharray={`${f.arco} ${circ - f.arco}`}
+                      strokeDashoffset={f.offset}
+                      transform={`rotate(-90 ${cx} ${cy})`} />))}
+                  <text x={cx} y={cy - 6} textAnchor="middle" fontSize="11" fill="rgb(var(--concreto-500))">Total</text>
+                  <text x={cx} y={cy + 10} textAnchor="middle" fontSize="13" fontWeight="700" fill="rgb(var(--concreto-900))">{reais(total).replace('R$', '').trim()}</text>
+                </svg>
+                <ul className="min-w-0 flex-1 space-y-1.5 text-sm">
+                  {fatias.map((f) => (
+                    <li key={f.nome} className="flex items-center gap-2">
+                      <span className="h-3 w-3 shrink-0 rounded-sm" style={{ background: f.cor }} />
+                      <span className="min-w-0 flex-1 truncate">{f.nome}</span>
+                      <span className="shrink-0 text-xs text-concreto-500">{(f.p * 100).toFixed(1).replace('.', ',')}%</span>
+                      <span className="w-24 shrink-0 text-right font-mono">{reais(f.valor)}</span>
+                    </li>))}
+                </ul>
+              </div>)}
+          </Cartao>
 
-                  {/* Lançamentos */}
-                  <ul className="divide-y divide-concreto-100">
-                    {f.lancamentos.map((l) => (
-                      <li key={l.id} className="flex flex-wrap items-center gap-3 px-5 py-3 text-sm">
-                        <div className="w-28 shrink-0">
-                          <div className="font-mono text-sm">{data(l.vencimento)}</div>
-                          <Selo cor={prazoCor(l.vencimento)}>{prazoTxt(l.vencimento)}</Selo>
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <Link href={`/financeiro/lancamentos/${l.id}`} className="link font-semibold">{l.descricao}</Link>
-                          <div className="text-xs text-concreto-500">{codLanc(l.numero)} · {CATEGORIAS_FIN[l.categoria] ?? l.categoria} · {l.obras?.codigo ?? 'ADM'}</div>
-                        </div>
-                        <div className="shrink-0 text-right font-mono font-semibold text-concreto-900">{reais(l.valor)}</div>
-                      </li>))}
-                  </ul>
-                </article>);
+          <Cartao titulo="Por obra (centro de custo)">
+            {obrasOrd.length === 0 ? <Vazio>Sem dados.</Vazio> : (
+              <div className="space-y-3">
+                {obrasOrd.map(([codigo, agg]) => (
+                  <div key={codigo}>
+                    <div className="flex items-baseline justify-between text-sm">
+                      <div className="min-w-0 pr-2"><b>{codigo === 'ADM' ? 'Administração central' : codigo}</b>{codigo !== 'ADM' && <span className="text-xs text-concreto-500"> — {agg.nome}</span>}</div>
+                      <div className="shrink-0 font-mono"><b>{reais(agg.total)}</b> <span className="text-xs text-concreto-500">({agg.qtd})</span></div>
+                    </div>
+                    <div className="mt-1 h-2 rounded bg-concreto-100"><div className="h-2 rounded bg-concreto-800" style={{ width: `${(agg.total / maxObra) * 100}%` }} /></div>
+                  </div>))}
+              </div>)}
+          </Cartao>
+        </div>
+
+        {/* TIMELINE SEMANAL */}
+        <Cartao titulo="Quando vai pagar (por semana)" className="mb-6">
+          <div className="flex items-end gap-2 overflow-x-auto pb-1">
+            {semanas.map((s) => {
+              const h = s.valor > 0 ? Math.max(8, (s.valor / maxSem) * 160) : 4;
+              const corBarra = s.rotulo === 'Vencidos' ? 'bg-atraso-500' : s.rotulo === 'Esta semana' ? 'bg-atencao-500' : s.rotulo === 'Próxima semana' ? 'bg-sinal-500' : 'bg-concreto-500';
+              return (
+                <div key={s.rotulo} className="min-w-[90px] flex-1 text-center">
+                  <div className="font-mono text-xs text-concreto-500">{reais(s.valor)}</div>
+                  <div className="mx-auto mt-1 w-full max-w-[80px] rounded-t" style={{ height: `${h}px` }}>
+                    <div className={`${corBarra} h-full rounded-t`} />
+                  </div>
+                  <div className="mt-1 border-t border-concreto-200 pt-1 text-xs font-semibold text-concreto-700">{s.rotulo}</div>
+                  <div className="text-[11px] text-concreto-500">{s.qtd} título(s)</div>
+                </div>);
             })}
-          </div>)}
+          </div>
+        </Cartao>
+
+        {/* TOP 10 MAIORES COMPROMISSOS */}
+        <Cartao titulo="Maiores compromissos (top 10)">
+          <div className="overflow-x-auto"><table className="tabela whitespace-nowrap text-sm">
+            <thead><tr>
+              <th className="w-8">#</th><th>Descrição</th><th>Favorecido</th><th>Obra</th><th>Vencimento</th><th className="text-right">Valor</th>
+            </tr></thead>
+            <tbody>
+              {top.map((l, i) => {
+                const d = dias(l.vencimento);
+                const corPrazo = d < 0 ? 'text-atraso-700' : d === 0 ? 'text-atencao-800' : d <= 7 ? 'text-sinal-700' : 'text-concreto-600';
+                return (
+                  <tr key={l.id}>
+                    <td className="text-concreto-400">{i + 1}</td>
+                    <td><Link className="link font-semibold" href={`/financeiro/lancamentos/${l.id}`}>{l.descricao}</Link>
+                      <div className="text-xs text-concreto-500">{codLanc(l.numero)} · {CATEGORIAS_FIN[l.categoria] ?? l.categoria}</div></td>
+                    <td className="text-xs">{nomeFav(l)}</td>
+                    <td className="text-xs">{l.obras?.codigo ?? 'ADM'}</td>
+                    <td className="text-xs"><div className="font-mono">{fmtData(l.vencimento)}</div><div className={`text-[11px] font-semibold ${corPrazo}`}>{prazo(l.vencimento)}</div></td>
+                    <td className="text-right font-mono font-semibold">{reais(l.valor)}</td>
+                  </tr>);
+              })}
+            </tbody>
+          </table></div>
+          {lista.length > top.length && <p className="mt-3 text-xs text-concreto-500">Mostrando os 10 de {lista.length} títulos. Baixe o CSV para ver tudo ou use os filtros acima.</p>}
+        </Cartao>
+      </>)}
     </>
   );
 }
