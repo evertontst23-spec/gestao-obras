@@ -137,18 +137,21 @@ export default async function Lancamentos({ searchParams }: { searchParams: Prom
         acoes={<BaixarCSV nome={`lancamentos-${hoje}`} cabecalho={['Nº', 'Tipo', 'Categoria', 'Descrição', 'Obra', 'Fornecedor/Pagador', 'Competência', 'Vencimento', 'Valor', 'Situação', 'Baixa em', 'Valor baixado', 'Origem']}
           linhas={ls.map((l) => [codLanc(l.numero), l.tipo, CATEGORIAS_FIN[l.categoria], l.descricao, nomeObra(l), (l.fornecedores as unknown as { nome: string } | null)?.nome ?? l.favorecido, data(l.competencia), data(l.vencimento), Number(l.valor), situacaoLanc(l, hoje).rotulo, l.liquidado_em ? data(l.liquidado_em) : '', l.valor_liquidado ? Number(l.valor_liquidado) : null, ORIGEM_LANC[l.origem]])} />} />
       <AbasFinanceiro atual={restrito ? 'restrito' : 'lanc'} />
-      <form className="mb-4 flex flex-wrap gap-2">
+      {/* Filtro apenas do tipo (a pagar / a receber) + mês fica aqui como filtro secundário;
+          os filtros principais estão no painel acima da tabela (ContasPagaveis). */}
+      <form className="mb-4 flex flex-wrap items-center gap-2 text-sm">
         {restrito && <input type="hidden" name="restrito" value="1" />}
         {sp.ordem && <input type="hidden" name="ordem" value={sp.ordem} />}
-        <input type="search" name="q" defaultValue={sp.q ?? ''} placeholder="Buscar descrição, favorecido, nº…" className="entrada w-64 max-w-full" />
-        <select name="tipo" defaultValue={sp.tipo ?? ''} className="entrada w-auto"><option value="">Pagar e receber</option><option value="despesa">A pagar</option><option value="receita">A receber</option></select>
-        <select name="situacao" defaultValue={situacao} className="entrada w-auto"><option value="abertos">Em aberto</option><option value="vencidos">Vencidos</option><option value="liquidados">Pagos/recebidos</option><option value="cancelados">Cancelados</option><option value="todos">Todos</option></select>
-        <select name="obra" defaultValue={sp.obra ?? ''} className="entrada w-auto"><option value="">Todas as obras</option><option value="adm">Administração central</option>{obras?.map((o) => <option key={o.id} value={o.id}>{o.codigo}</option>)}</select>
-        <input type="month" name="mes" defaultValue={sp.mes ?? ''} className="entrada w-auto" title="Mês de vencimento" />
-        <button className="rounded-md bg-concreto-800 px-4 text-sm font-semibold text-white">Filtrar</button>
-        {(busca || sp.tipo || sp.obra || sp.mes || sp.ordem || (sp.situacao && sp.situacao !== 'abertos')) && (
-          <a href={restrito ? '/financeiro/lancamentos?restrito=1' : '/financeiro/lancamentos'}
-             className="rounded-md border border-concreto-300 bg-superficie px-3 text-sm font-semibold text-concreto-700">Limpar</a>)}
+        {sp.q && <input type="hidden" name="q" value={sp.q} />}
+        {sp.obra && <input type="hidden" name="obra" value={sp.obra} />}
+        {sp.situacao && <input type="hidden" name="situacao" value={sp.situacao} />}
+        <span className="font-semibold text-concreto-600">Tipo:</span>
+        <select name="tipo" defaultValue={sp.tipo ?? ''} className="entrada w-auto py-1.5">
+          <option value="">Pagar e receber</option><option value="despesa">A pagar</option><option value="receita">A receber</option>
+        </select>
+        <span className="font-semibold text-concreto-600">Mês de vencimento:</span>
+        <input type="month" name="mes" defaultValue={sp.mes ?? ''} className="entrada w-auto py-1.5" />
+        <button className="rounded-md bg-concreto-800 px-3 py-1.5 text-sm font-semibold text-white">Aplicar</button>
       </form>
       <div className="grid gap-5 xl:grid-cols-3">
         <div className="xl:col-span-2">
