@@ -8,6 +8,8 @@ import Link from 'next/link';
 
 export const metadata = { title: 'Fechamento mensal' };
 
+const dataBr = (d: string | null) => d ? d.split('-').reverse().join('/') : '—';
+
 // Alíquotas padrão de encargos patronais da construção civil
 const ALIQ_FGTS = 0.08;             // 8%
 const ALIQ_INSS_PATRONAL = 0.20;    // 20%
@@ -33,7 +35,12 @@ type FuncAcordo = {
   nome: string;
   vinculo: string;
   salario_efetivo: number | null;
+  data_admissao: string | null;
+  data_demissao: string | null;
   adto_20_11: number;
+  dias_trabalhados: number; // no mês da competência
+  dias_do_mes: number;
+  valor_mes: number; // salário proporcional aos dias trabalhados
 };
 
 export default async function Fechamento({ searchParams }: { searchParams: Promise<{ mes?: string }> }) {
@@ -51,7 +58,7 @@ export default async function Fechamento({ searchParams }: { searchParams: Promi
 
   // 2) Pessoal PJ e acordo
   const { data: pjAcordo } = await supabase.from('v_funcionarios')
-    .select('id, nome, vinculo, salario_efetivo').in('vinculo', ['pj', 'acordo'])
+    .select('id, nome, vinculo, salario_efetivo, data_admissao, data_demissao').in('vinculo', ['pj', 'acordo'])
     .filter('empregador_nome', 'ilike', 'CAD%').order('vinculo').order('nome');
   // Adto deles no mês
   const { data: pgtos } = await supabase.from('pagamentos').select('id').eq('tipo', 'adiantamento').eq('status', 'pago')
@@ -65,10 +72,29 @@ export default async function Fechamento({ searchParams }: { searchParams: Promi
       adtoPorFunc.set(it.funcionario_id, (adtoPorFunc.get(it.funcionario_id) ?? 0) + Number(it.valor));
     });
   }
-  const acordos: FuncAcordo[] = (pjAcordo ?? []).map((f) => ({
-    id: f.id, nome: f.nome, vinculo: f.vinculo,
-    salario_efetivo: f.salario_efetivo, adto_20_11: adtoPorFunc.get(f.id) ?? 0,
-  }));
+  // Calcula dias trabalhados proporcionais à competência (PJ/acordo não recebem
+  // mês cheio se começaram ou saíram no meio do mês)
+  const diasDoMes = new Date(Date.UTC(a, m, 0)).getUTCDate();
+  const diasTrabalhados = (adm: string | null, dem: string | null) => {
+    const inicio = adm && adm > compIni ? adm : compIni;
+    const fim = dem && dem < compFim ? dem : compFim;
+    if (inicio > compFim || fim < compIni) return 0;
+    const d1 = new Date(inicio + 'T00:00:00Z');
+    const d2 = new Date(fim + 'T00:00:00Z');
+    return Math.floor((d2.getTime() - d1.getTime()) / 86400000) + 1;
+  };
+  const acordos: FuncAcordo[] = (pjAcordo ?? []).map((f) => {
+    const dias = diasTrabalhados(f.data_admissao, f.data_demissao);
+    const salarioCheio = Number(f.salario_efetivo ?? 0);
+    const valorMes = dias >= diasDoMes ? salarioCheio : Math.round((salarioCheio * dias / diasDoMes) * 100) / 100;
+    return {
+      id: f.id, nome: f.nome, vinculo: f.vinculo,
+      salario_efetivo: f.salario_efetivo,
+      data_admissao: f.data_admissao, data_demissao: f.data_demissao,
+      adto_20_11: adtoPorFunc.get(f.id) ?? 0,
+      dias_trabalhados: dias, dias_do_mes: diasDoMes, valor_mes: valorMes,
+    };
+  }).filter((a) => a.dias_trabalhados > 0); // esconde quem não trabalhou nenhum dia do mês
 
   // === Totais CLT ===
   const sumCLT = <K extends keyof CcLinha>(k: K) => ccs.reduce((s, l) => s + Number(l[k] ?? 0), 0);
@@ -88,11 +114,11 @@ export default async function Fechamento({ searchParams }: { searchParams: Promi
   // === Totais PJ/Acordo ===
   const acordosPJ = acordos.filter((a) => a.vinculo === 'pj');
   const acordosAC = acordos.filter((a) => a.vinculo === 'acordo');
-  const saldoAcordo = (f: FuncAcordo) => Math.max(0, Number(f.salario_efetivo ?? 0) - f.adto_20_11);
-  const totPJbruto = acordosPJ.reduce((s, f) => s + Number(f.salario_efetivo ?? 0), 0);
+  const saldoAcordo = (f: FuncAcordo) => Math.max(0, f.valor_mes - f.adto_20_11);
+  const totPJbruto = acordosPJ.reduce((s, f) => s + f.valor_mes, 0);
   const totPJadto = acordosPJ.reduce((s, f) => s + f.adto_20_11, 0);
   const totPJsaldo = acordosPJ.reduce((s, f) => s + saldoAcordo(f), 0);
-  const totACbruto = acordosAC.reduce((s, f) => s + Number(f.salario_efetivo ?? 0), 0);
+  const totACbruto = acordosAC.reduce((s, f) => s + f.valor_mes, 0);
   const totACadto = acordosAC.reduce((s, f) => s + f.adto_20_11, 0);
   const totACsaldo = acordosAC.reduce((s, f) => s + saldoAcordo(f), 0);
 
@@ -179,21 +205,38 @@ export default async function Fechamento({ searchParams }: { searchParams: Promi
 
       {/* PJ */}
       <Cartao titulo={`PJ — ${acordosPJ.length} pessoa(s)`} className="mb-5">
-        <p className="mb-3 text-xs text-concreto-500">Sem CLT; recebem pelo contrato de prestação de serviços (sem INSS/FGTS da empresa). Valor cheio do mês menos o adto já pago.</p>
+        <p className="mb-3 text-xs text-concreto-500">Prestadores de serviço (sem CLT, sem INSS/FGTS da empresa). O valor do mês é proporcional aos dias efetivamente prestados — quem começou ou saiu no meio do mês recebe só pelos dias trabalhados.</p>
         {!acordosPJ.length ? <Vazio>Ninguém na categoria PJ.</Vazio> : (
           <table className="tabela text-sm">
-            <thead><tr><th>Funcionário</th><th className="text-right">Valor mensal</th><th className="text-right">Adto 20/11</th><th className="text-right">Saldo 05/12</th></tr></thead>
+            <thead><tr>
+              <th>Funcionário</th>
+              <th className="text-right">Salário cheio</th>
+              <th className="text-right">Dias no mês</th>
+              <th className="text-right">Valor do mês</th>
+              <th className="text-right">Adto 20/11</th>
+              <th className="text-right">Saldo 05/12</th>
+            </tr></thead>
             <tbody>
               {acordosPJ.map((f) => (
                 <tr key={f.id}>
-                  <td><Link href={`/cadastros/funcionarios/${f.id}`} className="font-semibold text-sinal-700 hover:underline">{f.nome}</Link></td>
-                  <td className="text-right font-mono">{reais(Number(f.salario_efetivo ?? 0))}</td>
+                  <td>
+                    <Link href={`/cadastros/funcionarios/${f.id}`} className="font-semibold text-sinal-700 hover:underline">{f.nome}</Link>
+                    {f.data_admissao && f.data_admissao > compIni && (
+                      <div className="text-xs text-concreto-500">adm. {dataBr(f.data_admissao)}</div>
+                    )}
+                  </td>
+                  <td className="text-right font-mono text-xs text-concreto-500">{reais(Number(f.salario_efetivo ?? 0))}/mês</td>
+                  <td className="text-right font-mono text-xs">
+                    <b>{f.dias_trabalhados}</b> / {f.dias_do_mes}
+                    {f.dias_trabalhados < f.dias_do_mes && <div className="text-concreto-500">proporcional</div>}
+                  </td>
+                  <td className="text-right font-mono">{reais(f.valor_mes)}</td>
                   <td className="text-right font-mono text-concreto-500">{f.adto_20_11 > 0 ? `−${reais(f.adto_20_11)}` : '—'}</td>
                   <td className="text-right font-mono font-bold text-ok-700">{reais(saldoAcordo(f))}</td>
                 </tr>
               ))}
               <tr className="bg-concreto-50 font-semibold">
-                <td>Totais PJ</td>
+                <td colSpan={3}>Totais PJ</td>
                 <td className="text-right font-mono">{reais(totPJbruto)}</td>
                 <td className="text-right font-mono">−{reais(totPJadto)}</td>
                 <td className="text-right font-mono text-ok-700">{reais(totPJsaldo)}</td>
@@ -205,21 +248,38 @@ export default async function Fechamento({ searchParams }: { searchParams: Promi
 
       {/* Acordo */}
       <Cartao titulo={`Acordo — ${acordosAC.length} pessoa(s)`} className="mb-5">
-        <p className="mb-3 text-xs text-concreto-500">Vigia Marcelo (Praça da Bandeira) e Laércio Honório — pagamento combinado por fora da folha CLT.</p>
+        <p className="mb-3 text-xs text-concreto-500">Vigia Marcelo (Praça da Bandeira) e Laércio Honório — pagamento combinado por fora da folha CLT. Também proporcional aos dias trabalhados quando houver admissão no meio do mês.</p>
         {!acordosAC.length ? <Vazio>Ninguém na categoria Acordo.</Vazio> : (
           <table className="tabela text-sm">
-            <thead><tr><th>Funcionário</th><th className="text-right">Valor mensal</th><th className="text-right">Adto 20/11</th><th className="text-right">Saldo 05/12</th></tr></thead>
+            <thead><tr>
+              <th>Funcionário</th>
+              <th className="text-right">Salário cheio</th>
+              <th className="text-right">Dias no mês</th>
+              <th className="text-right">Valor do mês</th>
+              <th className="text-right">Adto 20/11</th>
+              <th className="text-right">Saldo 05/12</th>
+            </tr></thead>
             <tbody>
               {acordosAC.map((f) => (
                 <tr key={f.id}>
-                  <td><Link href={`/cadastros/funcionarios/${f.id}`} className="font-semibold text-sinal-700 hover:underline">{f.nome}</Link></td>
-                  <td className="text-right font-mono">{reais(Number(f.salario_efetivo ?? 0))}</td>
+                  <td>
+                    <Link href={`/cadastros/funcionarios/${f.id}`} className="font-semibold text-sinal-700 hover:underline">{f.nome}</Link>
+                    {f.data_admissao && f.data_admissao > compIni && (
+                      <div className="text-xs text-concreto-500">adm. {dataBr(f.data_admissao)}</div>
+                    )}
+                  </td>
+                  <td className="text-right font-mono text-xs text-concreto-500">{reais(Number(f.salario_efetivo ?? 0))}/mês</td>
+                  <td className="text-right font-mono text-xs">
+                    <b>{f.dias_trabalhados}</b> / {f.dias_do_mes}
+                    {f.dias_trabalhados < f.dias_do_mes && <div className="text-concreto-500">proporcional</div>}
+                  </td>
+                  <td className="text-right font-mono">{reais(f.valor_mes)}</td>
                   <td className="text-right font-mono text-concreto-500">{f.adto_20_11 > 0 ? `−${reais(f.adto_20_11)}` : '—'}</td>
                   <td className="text-right font-mono font-bold text-ok-700">{reais(saldoAcordo(f))}</td>
                 </tr>
               ))}
               <tr className="bg-concreto-50 font-semibold">
-                <td>Totais Acordo</td>
+                <td colSpan={3}>Totais Acordo</td>
                 <td className="text-right font-mono">{reais(totACbruto)}</td>
                 <td className="text-right font-mono">−{reais(totACadto)}</td>
                 <td className="text-right font-mono text-ok-700">{reais(totACsaldo)}</td>
