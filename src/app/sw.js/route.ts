@@ -3,7 +3,8 @@
 // reinstala o service worker (installing → waiting → active) e as alteracoes
 // chegam na proxima navegacao — sem precisar desinstalar nada manualmente.
 
-export const dynamic = 'force-static';
+export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
 
 export function GET() {
   const versao =
