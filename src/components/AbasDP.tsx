@@ -19,6 +19,7 @@ export async function AbasDP({ atual, mes, v2 = false }: { atual: string; mes?: 
     ['he', 'Horas extras e faltas', `/dp/horas-extras${q}`, ['admin', 'rh', 'financeiro']],
     ['atestados', 'Atestados', '/dp/atestados', ['admin', 'rh']],
     ['mov', 'Admissões e desligamentos', '/dp/movimentacao', ['admin', 'rh', 'financeiro']],
+    ['exp', 'Contrato de experiência', '/dp/experiencia', ['admin', 'rh', 'financeiro']],
     ['par', 'Parâmetros', '/dp/parametros', ['admin', 'rh', 'financeiro']],
   ];
   const abas = todas.filter((a) => a[3].includes(perfil.papel));
