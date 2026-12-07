@@ -1,7 +1,8 @@
 import { revalidatePath } from 'next/cache';
 import { obterSessao } from '@/lib/sessao';
 import { criarClienteServidor } from '@/lib/supabase/server';
-import { Cabecalho, Vazio } from '@/components/ui';
+import { Cabecalho, Cartao, Vazio } from '@/components/ui';
+import { AtivarPush } from '@/components/AtivarPush';
 import { relativo } from '@/lib/formato';
 
 export const metadata = { title: 'Notificações' };
@@ -29,6 +30,11 @@ export default async function Notificacoes({ searchParams }: { searchParams: Pro
       <Cabecalho titulo="Central de notificações"
         sub={<a href={todas ? '/notificacoes' : '/notificacoes?todas=1'} className="link">{todas ? 'Mostrar só não lidas' : 'Mostrar todas'}</a>}
         acoes={!!lista?.some((n) => !n.lida) && <form action={marcarTodas}><button className="rounded-md border border-concreto-300 bg-superficie px-3 py-2 text-sm font-semibold">Marcar todas como lidas</button></form>} />
+
+      <Cartao titulo="Notificações push no celular" className="nao-imprimir mb-4">
+        <AtivarPush />
+      </Cartao>
+
       {!lista?.length ? <Vazio>Nenhuma notificação {todas ? '' : 'nova'}.</Vazio> : (
         <ul className="divide-y divide-concreto-100 overflow-hidden rounded-lg border border-concreto-200 bg-superficie">
           {lista.map((n) => (
