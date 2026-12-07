@@ -7,7 +7,7 @@ import { FormBaixa, FormBoleto, FormComprovante } from '@/components/FormLancame
 import { Botao, FormAcao } from '@/components/formulario';
 import { CATEGORIAS_FIN, ORIGEM_LANC, codBM, codLanc, codOC, reais, situacaoLanc } from '@/lib/dominio';
 import { data, dataHora, hojeISO } from '@/lib/formato';
-import { cancelarLancamento, reprogramarLancamento, salvarPixLancamento } from '../../acoes';
+import { cancelarLancamento, reprogramarLancamento, salvarJurosLancamento, salvarPixLancamento } from '../../acoes';
 
 export const metadata = { title: 'Lançamento' };
 
@@ -33,7 +33,17 @@ export default async function Lancamento({ params }: { params: Promise<{ id: str
           <div className="grid gap-4 sm:grid-cols-3">
             <Info rotulo="Tipo">{l.tipo === 'receita' ? 'A receber' : 'A pagar'}</Info>
             <Info rotulo="Categoria">{CATEGORIAS_FIN[l.categoria]}</Info>
-            <Info rotulo="Valor"><span className={`font-mono text-lg font-bold ${l.tipo === 'receita' ? 'text-ok-700' : 'text-atraso-700'}`}>{reais(l.valor)}</span></Info>
+            <Info rotulo="Valor">
+              {Number(l.juros ?? 0) > 0 ? (
+                <div className="space-y-0.5 leading-tight">
+                  <div className={`font-mono text-sm text-concreto-600`}>Original: {reais(l.valor)}</div>
+                  <div className="font-mono text-sm text-atencao-800">Juros: + {reais(l.juros)}</div>
+                  <div className={`font-mono text-lg font-bold ${l.tipo === 'receita' ? 'text-ok-700' : 'text-atraso-700'}`}>Total: {reais(Number(l.valor) + Number(l.juros))}</div>
+                </div>
+              ) : (
+                <span className={`font-mono text-lg font-bold ${l.tipo === 'receita' ? 'text-ok-700' : 'text-atraso-700'}`}>{reais(l.valor)}</span>
+              )}
+            </Info>
             <Info rotulo="Obra">{obra ? <Link className="link" href={`/obras/${obra.id}/financeiro`}>{obra.codigo} — {obra.nome}</Link> : 'Administração central'}</Info>
             <Info rotulo={l.tipo === 'receita' ? 'Pagador' : 'Fornecedor'}>{(l.fornecedores as unknown as { nome: string } | null)?.nome ?? l.favorecido ?? '—'}</Info>
             <Info rotulo="Documento">{l.documento_numero ?? '—'}</Info>
@@ -95,6 +105,17 @@ export default async function Lancamento({ params }: { params: Promise<{ id: str
             <Cartao titulo={l.boleto_caminho ? 'Trocar boleto' : 'Anexar boleto'} className={`h-fit ${l.boleto_caminho ? '' : l.tipo === 'despesa' ? 'border-2 border-atencao-400' : ''}`}>
               <FormBoleto id={l.id} temBoleto={!!l.boleto_caminho} />
             </Cartao>
+            <Cartao titulo="Juros / multa por atraso" className={Number(l.juros ?? 0) > 0 ? 'border-2 border-atencao-400' : ''}>
+              <FormAcao acao={salvarJurosLancamento} className="space-y-3"><input type="hidden" name="id" value={l.id} />
+                <Campo rotulo="Valor dos juros ou multa" dica={Number(l.juros ?? 0) > 0
+                  ? `Total a pagar: ${reais(Number(l.valor) + Number(l.juros))} (original ${reais(l.valor)} + juros ${reais(l.juros)})`
+                  : 'Pagou atrasado e teve multa ou juros? Informe aqui. O sistema soma ao valor original.'}>
+                  <input name="juros" inputMode="decimal" defaultValue={Number(l.juros ?? 0) > 0 ? String(l.juros).replace('.', ',') : ''}
+                    placeholder="0,00 (deixe em branco para remover)" className="entrada" />
+                </Campo>
+                <Botao variante="secundario">{Number(l.juros ?? 0) > 0 ? 'Atualizar juros' : 'Registrar juros / multa'}</Botao>
+              </FormAcao>
+            </Cartao>
             {l.tipo === 'despesa' && (
               <Cartao titulo="Chave Pix (para a planilha do C6)">
                 <FormAcao acao={salvarPixLancamento} className="space-y-3"><input type="hidden" name="id" value={l.id} />
@@ -102,7 +123,7 @@ export default async function Lancamento({ params }: { params: Promise<{ id: str
                     <input name="pix" defaultValue={l.pix ?? ''} className="entrada" placeholder="chave Pix do favorecido" /></Campo>
                   <Botao variante="secundario">Salvar chave Pix</Botao></FormAcao>
               </Cartao>)}
-            <Cartao titulo={l.tipo === 'receita' ? 'Registrar recebimento' : 'Registrar pagamento'}><FormBaixa id={l.id} tipo={l.tipo} valor={Number(l.valor)} hoje={hoje} /></Cartao>
+            <Cartao titulo={l.tipo === 'receita' ? 'Registrar recebimento' : 'Registrar pagamento'}><FormBaixa id={l.id} tipo={l.tipo} valor={Number(l.valor) + Number(l.juros ?? 0)} hoje={hoje} /></Cartao>
             <Cartao titulo="Alterar vencimento">
               <FormAcao acao={reprogramarLancamento} className="space-y-3"><input type="hidden" name="id" value={l.id} />
                 <Campo rotulo="Novo vencimento"><input type="date" name="vencimento" required className="entrada" /></Campo>
