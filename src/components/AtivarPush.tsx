@@ -101,8 +101,8 @@ export function AtivarPush() {
           <div className="text-xs text-concreto-500">Alertas do sistema (contratos de experiência, contas vencidas, medições…) chegam na tela do celular, mesmo com o app fechado.</div>
         </div>
         {estado === 'ativa' ? (
-          <button onClick={desativar} disabled={estado !== 'ativa'}
-            className="rounded-md border border-concreto-300 bg-superficie px-3 py-2 text-sm font-semibold text-concreto-700 hover:bg-concreto-50 disabled:opacity-50">
+          <button onClick={desativar}
+            className="rounded-md border border-concreto-300 bg-superficie px-3 py-2 text-sm font-semibold text-concreto-700 hover:bg-concreto-50">
             Desativar
           </button>
         ) : (
