@@ -2,7 +2,7 @@
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { criarClienteServidor } from '@/lib/supabase/server';
-import { type EstadoAcao, mensagemErro, numero, txt } from '@/lib/acoes';
+import { type EstadoAcao, dinheiro, mensagemErro, numero, txt } from '@/lib/acoes';
 
 const brl = (v: string | null) => (v ? v.replace(/\./g, '').replace(',', '.') : null);
 
@@ -154,4 +154,15 @@ export async function salvarPixLancamento(_: EstadoAcao, f: FormData): Promise<E
   if (error) return { erro: mensagemErro(error) };
   revalidatePath('/financeiro', 'layout');
   return { ok: 'Chave Pix salva.' };
+}
+
+/** Registra juros/multa por atraso em um lançamento em aberto. */
+export async function salvarJurosLancamento(_: EstadoAcao, f: FormData): Promise<EstadoAcao> {
+  const supabase = await criarClienteServidor();
+  const jurosNum = dinheiro(f, 'juros') ?? 0;
+  if (jurosNum < 0) return { erro: 'Os juros não podem ser negativos.' };
+  const { error } = await supabase.rpc('lancamento_salvar_juros', { p_id: txt(f, 'id'), p_juros: jurosNum });
+  if (error) return { erro: mensagemErro(error) };
+  revalidatePath('/financeiro', 'layout');
+  return { ok: jurosNum > 0 ? 'Juros registrados.' : 'Juros removidos.' };
 }
