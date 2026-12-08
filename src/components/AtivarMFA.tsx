@@ -24,7 +24,7 @@ export function AtivarMFA() {
     setErro(null);
     const { data, error } = await sb.auth.mfa.listFactors();
     if (error) { setEstado('erro'); setErro(error.message); return; }
-    const totp = data.totp?.find((f) => f.status === 'verified');
+    const totp = (data?.totp ?? []).find((f: { status: string }) => f.status === 'verified');
     setEstado(totp ? 'ativa' : 'inativa');
   }
 
@@ -52,7 +52,7 @@ export function AtivarMFA() {
     if (!confirm('Tem certeza? Voce ficara sem a protecao extra de 2FA.')) return;
     setErro(null);
     const { data } = await sb.auth.mfa.listFactors();
-    const totp = data?.totp?.find((f) => f.status === 'verified');
+    const totp = (data?.totp ?? []).find((f: { status: string; id: string }) => f.status === 'verified');
     if (!totp) { await checarEstado(); return; }
     const { error } = await sb.auth.mfa.unenroll({ factorId: totp.id });
     if (error) { setErro(error.message); return; }
