@@ -75,11 +75,14 @@ export default async function Auditoria({ searchParams }: { searchParams: Promis
 
   const { data: linhas, error } = await q.returns<Linha[]>();
 
-  // Carregamentos auxiliares para popular filtros
-  const [tabelasRes, usuariosRes] = await Promise.all([
-    supabase.rpc('auditoria_tabelas_distintas').returns<{ tabela: string; n: number }[]>().then((r) => r.data ?? []).catch(() => []),
+  // Carregamentos auxiliares para popular filtros.
+  // supabase.rpc() devolve um PostgrestBuilder (PromiseLike), nao tem .catch:
+  // por isso tratamos o erro checando `r.error` depois do await.
+  const [tabelasRpc, usuariosRes] = await Promise.all([
+    supabase.rpc('auditoria_tabelas_distintas').returns<{ tabela: string; n: number }[]>(),
     supabase.from('perfis').select('id, nome, email').eq('ativo', true).order('nome'),
   ]);
+  const tabelas = tabelasRpc.data ?? [];
   const usuarios = (usuariosRes.data ?? []) as { id: string; nome: string | null; email: string | null }[];
 
   return (
@@ -95,7 +98,7 @@ export default async function Auditoria({ searchParams }: { searchParams: Promis
             <span className="mb-1 block text-concreto-600">Tabela</span>
             <select name="tabela" defaultValue={sp.tabela ?? ''} className="w-full rounded-md border border-concreto-300 bg-superficie px-2 py-1.5 text-sm">
               <option value="">Todas</option>
-              {tabelasRes.map((t) => (
+              {tabelas.map((t) => (
                 <option key={t.tabela} value={t.tabela}>{t.tabela} ({t.n})</option>
               ))}
             </select>
