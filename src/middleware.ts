@@ -1,7 +1,31 @@
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
+import { limitar, POLITICAS, ipDe } from '@/lib/ratelimit';
 
 const PUBLICAS = ['/login', '/offline', '/api/cron', '/p/', '/zerar-sw'];
+
+// Rotas que recebem rate limit por IP. Ordem importa: o primeiro match ganha.
+const RATE_LIMITS: Array<{ prefixo: string; nome: keyof typeof POLITICAS }> = [
+  { prefixo: '/login',                 nome: 'login' },
+  { prefixo: '/p/',                    nome: 'publico' },
+  { prefixo: '/api/push/pendentes',    nome: 'push' },
+  { prefixo: '/api/cron',              nome: 'cron' },
+];
+
+function respostaLimitado(reset: number): NextResponse {
+  const retryAfterSeg = Math.max(1, Math.ceil((reset - Date.now()) / 1000));
+  return new NextResponse(
+    JSON.stringify({ erro: 'Muitas requisicoes. Tente novamente em alguns segundos.' }),
+    {
+      status: 429,
+      headers: {
+        'content-type': 'application/json; charset=utf-8',
+        'retry-after': String(retryAfterSeg),
+        'x-ratelimit-reset': String(Math.floor(reset / 1000)),
+      },
+    },
+  );
+}
 
 const PAGINA_CONFIGURACAO = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Configuração pendente</title><style>body{font-family:system-ui,sans-serif;background:#1d1c1a;color:#ebeae7;margin:0;padding:32px 16px}
@@ -26,6 +50,18 @@ export async function middleware(request: NextRequest) {
   if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
     return new NextResponse(PAGINA_CONFIGURACAO, { status: 503, headers: { 'content-type': 'text/html; charset=utf-8' } });
   }
+
+  // Rate limit por IP para rotas sensiveis. Falha-aberto (loga e segue) se
+  // o limitador cair, para nao derrubar o site por problema de Redis.
+  const pathname = request.nextUrl.pathname;
+  const regra = RATE_LIMITS.find((r) => pathname.startsWith(r.prefixo));
+  if (regra) {
+    const { max, janelaMs } = POLITICAS[regra.nome];
+    const chave = `${regra.nome}:${ipDe(request)}`;
+    const res = await limitar(chave, max, janelaMs);
+    if (!res.ok) return respostaLimitado(res.reset);
+  }
+
   let response = NextResponse.next({ request });
   const supabase = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,

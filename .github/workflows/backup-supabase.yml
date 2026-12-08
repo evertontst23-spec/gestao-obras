@@ -1,0 +1,103 @@
+name: Backup Supabase
+
+# Dump do banco Postgres do Supabase para um bucket Cloudflare R2 toda semana.
+#
+# CONFIGURACAO NO GITHUB (Settings -> Secrets and variables -> Actions):
+#
+#   Required secrets:
+#     SUPABASE_DB_URL          - connection string da DB (Supabase Dashboard -> Settings -> Database
+#                                -> Connection string -> URI). Use a pooler (porta 6543) para o pg_dump.
+#     R2_ACCOUNT_ID            - Cloudflare account id
+#     R2_ACCESS_KEY_ID         - R2 API Token (R/W no bucket de backup)
+#     R2_SECRET_ACCESS_KEY     - idem
+#     R2_BUCKET                - nome do bucket (ex: cad-backups)
+#
+# RETENCAO: o script apaga backups com mais de 90 dias no R2.
+
+on:
+  schedule:
+    # Toda segunda-feira as 05:00 UTC (02:00 BRT).
+    - cron: '0 5 * * 1'
+  workflow_dispatch: # permite rodar sob demanda
+
+concurrency:
+  group: backup-supabase
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    name: Dump + upload para R2
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      AWS_DEFAULT_REGION: auto
+      R2_ENDPOINT: https://${{ secrets.R2_ACCOUNT_ID }}.r2.cloudflarestorage.com
+      R2_BUCKET: ${{ secrets.R2_BUCKET }}
+    steps:
+      - name: Instalar PostgreSQL client 17
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc --fail https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          sudo sh -c 'echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" > /etc/apt/sources.list.d/pgdg.list'
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client-17
+
+      - name: Dump do banco
+        id: dump
+        env:
+          DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          set -euo pipefail
+          STAMP=$(date -u +'%Y-%m-%d_%H%M%S')
+          FILE="supabase-${STAMP}.sql.gz"
+          echo "arquivo=${FILE}" >> "$GITHUB_OUTPUT"
+          echo "stamp=${STAMP}" >> "$GITHUB_OUTPUT"
+
+          # --no-owner e --no-privileges: o restore pode ser em outro projeto
+          # --format=plain + gzip: deixa human-readable, boa para restore parcial
+          pg_dump "$DB_URL" \
+            --no-owner --no-privileges \
+            --format=plain \
+            --exclude-schema=auth \
+            --exclude-schema=storage \
+            --exclude-schema=realtime \
+            --exclude-schema=supabase_functions \
+            --exclude-schema=net \
+            | gzip -9 > "$FILE"
+
+          ls -lah "$FILE"
+          echo "tamanho=$(stat -c%s "$FILE")" >> "$GITHUB_OUTPUT"
+
+      - name: Upload para R2
+        run: |
+          aws s3 cp \
+            "${{ steps.dump.outputs.arquivo }}" \
+            "s3://${R2_BUCKET}/weekly/${{ steps.dump.outputs.arquivo }}" \
+            --endpoint-url "${R2_ENDPOINT}" \
+            --no-progress
+
+      - name: Expirar backups com mais de 90 dias
+        run: |
+          set -euo pipefail
+          CORTE=$(date -u -d '90 days ago' +%s)
+          echo "Removendo backups criados antes de $(date -u -d @$CORTE)"
+          aws s3 ls "s3://${R2_BUCKET}/weekly/" --endpoint-url "${R2_ENDPOINT}" | \
+            awk '{print $1" "$2" "$4}' | \
+            while read -r data hora nome; do
+              [ -z "$nome" ] && continue
+              arq_epoch=$(date -u -d "$data $hora" +%s 2>/dev/null || echo 0)
+              if [ "$arq_epoch" -gt 0 ] && [ "$arq_epoch" -lt "$CORTE" ]; then
+                echo "  apagando $nome ($(date -u -d @$arq_epoch))"
+                aws s3 rm "s3://${R2_BUCKET}/weekly/${nome}" --endpoint-url "${R2_ENDPOINT}"
+              fi
+            done
+
+      - name: Resumo
+        run: |
+          echo "## Backup concluido" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Arquivo: \`${{ steps.dump.outputs.arquivo }}\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Tamanho: $(numfmt --to=iec ${{ steps.dump.outputs.tamanho }})" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Destino: \`s3://${R2_BUCKET}/weekly/\`" >> "$GITHUB_STEP_SUMMARY"

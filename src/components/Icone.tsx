@@ -16,7 +16,7 @@ const ICONES = {
   pedidos: ClipboardCheck, filas: Inbox, cotacoes: Repeat, ordens: ShoppingCart, locacoes: RefreshCw,
   almox: Warehouse, estoque: Boxes, retiradas: ArrowDownUp, ferramentas: Hammer, inventario: SquareCheckBig,
   funcionarios: Users, espera: Hourglass, dossies: FolderOpen, empresas: Building2, funcoes: Banknote, insumos: Package,
-  fornecedores: Truck, usuarios: UserCog, auditoria: History,
+  fornecedores: Truck, usuarios: UserCog, auditoria: History, seguranca: ShieldCheck,
   alimentacao: Utensils, passagem: Bus, imprimir: Printer, baixar: Download, cadeado: Lock, ok: Check, email: Mail,
 } satisfies Record<string, LucideIcon>;
 
