@@ -1,20 +1,27 @@
-// Service worker gerado dinamicamente, com uma VERSAO que muda a cada build/deploy.
+// Service worker gerado em BUILD TIME, com uma VERSAO fixa por deploy.
 // Assim, quando sai um deploy novo, o conteudo deste /sw.js muda, o navegador
 // reinstala o service worker (installing → waiting → active) e as alteracoes
 // chegam na proxima navegacao — sem precisar desinstalar nada manualmente.
+//
+// IMPORTANTE: precisa ser force-static. Se for dynamic, o route handler roda
+// a cada request, e as env vars de deploy (NETLIFY_BUILD_ID, COMMIT_REF) nao
+// estao disponiveis em runtime — caiamos no Date.now() e cada request tinha
+// uma VERSAO diferente, o que fazia o browser reinstalar o SW em loop e
+// recarregar a pagina indefinidamente (controllerchange → reload).
 
-export const runtime = 'nodejs';
-export const dynamic = 'force-dynamic';
+export const dynamic = 'force-static';
+
+// Avaliado uma unica vez, em build time. No Netlify, COMMIT_REF e
+// NETLIFY_BUILD_ID estao disponiveis no ambiente de build.
+const VERSAO_BUILD =
+  process.env.NETLIFY_BUILD_ID ||
+  process.env.COMMIT_REF ||
+  process.env.BUILD_ID ||
+  ('dev-' + String(Date.now()));
 
 export function GET() {
-  const versao =
-    process.env.NETLIFY_BUILD_ID ||
-    process.env.COMMIT_REF ||
-    process.env.BUILD_ID ||
-    String(Date.now());
-
-  const body = `// Gerado automaticamente a cada build — nao editar.
-const VERSAO = ${JSON.stringify('obras-' + versao)};
+  const body = `// Gerado em build time — nao editar.
+const VERSAO = ${JSON.stringify('obras-' + VERSAO_BUILD)};
 const ESTATICOS = ['/offline', '/icon.svg', '/manifest.webmanifest'];
 
 self.addEventListener('install', (e) => {
