@@ -1,7 +1,7 @@
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
 
-const PUBLICAS = ['/login', '/offline', '/api/cron', '/p/'];
+const PUBLICAS = ['/login', '/offline', '/api/cron', '/p/', '/zerar-sw'];
 
 const PAGINA_CONFIGURACAO = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Configuração pendente</title><style>body{font-family:system-ui,sans-serif;background:#1d1c1a;color:#ebeae7;margin:0;padding:32px 16px}
