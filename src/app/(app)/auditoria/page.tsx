@@ -76,13 +76,14 @@ export default async function Auditoria({ searchParams }: { searchParams: Promis
   const { data: linhas, error } = await q.returns<Linha[]>();
 
   // Carregamentos auxiliares para popular filtros.
-  // supabase.rpc() devolve um PostgrestBuilder (PromiseLike), nao tem .catch:
-  // por isso tratamos o erro checando `r.error` depois do await.
+  // A RPC auditoria_tabelas_distintas nao esta nos types gerados do Supabase,
+  // entao o SDK infere o `data` como um stub de erro: forco o cast para o tipo
+  // real retornado pela funcao SQL (tabela + contagem).
   const [tabelasRpc, usuariosRes] = await Promise.all([
-    supabase.rpc('auditoria_tabelas_distintas').returns<{ tabela: string; n: number }[]>(),
+    supabase.rpc('auditoria_tabelas_distintas'),
     supabase.from('perfis').select('id, nome, email').eq('ativo', true).order('nome'),
   ]);
-  const tabelas = tabelasRpc.data ?? [];
+  const tabelas = ((tabelasRpc.data as unknown) as { tabela: string; n: number }[] | null) ?? [];
   const usuarios = (usuariosRes.data ?? []) as { id: string; nome: string | null; email: string | null }[];
 
   return (
