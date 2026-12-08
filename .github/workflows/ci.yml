@@ -1,0 +1,67 @@
+name: CI
+
+# Rede de seguranca minima antes do merge em main:
+#   - typecheck (TS strict)
+#   - lint (next lint)
+#   - build (next build)
+#   - audit de dependencias (falha em vulns HIGH/CRITICAL)
+#
+# Esta atrelado aos deploys do Netlify: se o CI aqui passa, o Netlify tambem
+# vai conseguir buildar.
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  qualidade:
+    name: Typecheck + Lint + Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+
+      - name: Instalar dependencias
+        run: npm ci --prefer-offline --no-audit
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Build
+        # vars vazias so para o build nao reclamar; sem acesso real ao Supabase
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: https://exemplo.supabase.co
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: chave-exemplo-para-build
+          SUPABASE_SERVICE_ROLE_KEY: chave-exemplo-para-build
+          CRON_SECRET: exemplo
+        run: npm run build
+
+  auditoria-deps:
+    name: npm audit (HIGH/CRITICAL)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+      - name: Instalar dependencias
+        run: npm ci --prefer-offline --no-audit
+      - name: Auditar vulnerabilidades
+        # --audit-level=high: falha somente em HIGH ou CRITICAL (ignora LOW/MODERATE)
+        run: npm audit --production --audit-level=high
