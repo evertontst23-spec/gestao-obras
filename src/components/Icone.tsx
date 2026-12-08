@@ -1,6 +1,6 @@
 import {
   AlarmClock, ArrowDownUp, ArrowLeftRight, Banknote, Boxes, Building2, Bus, CalendarDays, CalendarClock, Check, ClipboardCheck,
-  ClipboardList, Download, FileSpreadsheet, FileText, Flag, FolderOpen, Gauge, Hammer, HardHat, HeartPulse, Hourglass, Inbox,
+  ClipboardList, Download, FileSpreadsheet, FileText, Flag, FolderOpen, Gauge, Hammer, HardHat, HeartPulse, History, Hourglass, Inbox,
   LayoutDashboard, ListChecks, Lock, Mail, MessageSquare, NotebookPen, Package, PencilLine, Printer, Receipt, RefreshCw, Repeat,
   Scale, Settings, ShieldCheck, ShoppingCart, SquareCheckBig, Truck, UserCog, Users, UserRoundPlus, Utensils, Wallet, Warehouse,
   type LucideIcon,
@@ -16,7 +16,7 @@ const ICONES = {
   pedidos: ClipboardCheck, filas: Inbox, cotacoes: Repeat, ordens: ShoppingCart, locacoes: RefreshCw,
   almox: Warehouse, estoque: Boxes, retiradas: ArrowDownUp, ferramentas: Hammer, inventario: SquareCheckBig,
   funcionarios: Users, espera: Hourglass, dossies: FolderOpen, empresas: Building2, funcoes: Banknote, insumos: Package,
-  fornecedores: Truck, usuarios: UserCog,
+  fornecedores: Truck, usuarios: UserCog, auditoria: History,
   alimentacao: Utensils, passagem: Bus, imprimir: Printer, baixar: Download, cadeado: Lock, ok: Check, email: Mail,
 } satisfies Record<string, LucideIcon>;
 

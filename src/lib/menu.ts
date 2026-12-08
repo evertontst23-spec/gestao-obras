@@ -72,6 +72,7 @@ export const MENU: SecaoMenu[] = [
     { href: '/cadastros/insumos', rotulo: 'Insumos', icone: 'insumos', papeis: ['admin', 'compras', 'almoxarifado', 'engenheiro'] },
     { href: '/cadastros/fornecedores', rotulo: 'Fornecedores', icone: 'fornecedores', papeis: ['admin', 'compras', 'financeiro'] },
     { href: '/usuarios', rotulo: 'Usuários', icone: 'usuarios', papeis: ['admin'] },
+    { href: '/auditoria', rotulo: 'Auditoria', icone: 'auditoria', papeis: ['admin'] },
   ] },
 ];
 
