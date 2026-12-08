@@ -239,6 +239,7 @@ export default async function Fechamento({ searchParams }: { searchParams: Promi
             { id: 'inss_empregado', rotulo: 'INSS empregado — descontado do funcionário na folha', valor: cltInss, grupo: 'encargos' },
           ]}
           adtoPago={cltAdto + totPJadto + totACadto}
+          mes={mes}
         />
       </Cartao>
 
