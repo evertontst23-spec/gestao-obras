@@ -2,11 +2,12 @@ import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
 import { limitar, POLITICAS, ipDe } from '@/lib/ratelimit';
 
-const PUBLICAS = ['/login', '/offline', '/api/cron', '/p/', '/zerar-sw'];
+const PUBLICAS = ['/login', '/signup', '/termos', '/privacidade', '/offline', '/api/cron', '/p/', '/zerar-sw'];
 
 // Rotas que recebem rate limit por IP. Ordem importa: o primeiro match ganha.
 const RATE_LIMITS: Array<{ prefixo: string; nome: keyof typeof POLITICAS }> = [
   { prefixo: '/login',                 nome: 'login' },
+  { prefixo: '/signup',                nome: 'signup' },
   { prefixo: '/p/',                    nome: 'publico' },
   { prefixo: '/api/push/pendentes',    nome: 'push' },
   { prefixo: '/api/cron',              nome: 'cron' },

@@ -88,6 +88,8 @@ export async function limitar(chave: string, max: number, janelaMs: number): Pro
 export const POLITICAS = {
   // /login: 10 tentativas por IP a cada 10 min.
   login: { max: 10, janelaMs: 10 * 60_000 },
+  // /signup: 5 criacoes por IP a cada hora (combate signup farming).
+  signup: { max: 5, janelaMs: 60 * 60_000 },
   // /p/admissao/*, /p/ponto/*: 60 requests por IP a cada 1 min (operacional).
   publico: { max: 60, janelaMs: 60_000 },
   // /api/push/pendentes: ate 120/min por IP (SW chama uma vez por push).

@@ -25,7 +25,9 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
             <input name="senha" type="password" required autoComplete="current-password" className="entrada" />
           </label>
           <Botao grande>Entrar</Botao>
-          <p className="text-center text-xs text-concreto-500">O acesso é criado pela diretoria da construtora.</p>
+          <p className="text-center text-xs text-concreto-500">
+            Novo por aqui? <a href="/signup" className="font-semibold text-sinal-700 hover:underline">Criar conta grátis</a>
+          </p>
         </FormAcao>
       </div>
     </main>
