@@ -33,7 +33,7 @@ export async function GET(req: Request) {
   // === CLT CAD — saldos dos contracheques ===
   if (cats.has('clt')) {
     const { data: ccs } = await supabase.from('v_contracheques')
-      .select('funcionario_id, funcionario_nome, liquido_v')
+      .select('funcionario_id, funcionario_nome, saldo_a_pagar_v')
       .eq('competencia', compIni);
     const ids = (ccs ?? []).map((c) => c.funcionario_id);
     if (ids.length) {
@@ -41,7 +41,7 @@ export async function GET(req: Request) {
       const mapPix = new Map((fns ?? []).map((f) => [f.id, f.pix]));
       for (const c of ccs ?? []) {
         const chave = mapPix.get(c.funcionario_id);
-        const valor = Number(c.liquido_v);
+        const valor = Number(c.saldo_a_pagar_v); // saldo zera quando pago/segurado
         if (chave && valor > 0) {
           linhas.push({ nome: c.funcionario_nome, chave, valor, data: dataPg, descricao: 'Saldo folha mensal' });
         }
