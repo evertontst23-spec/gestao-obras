@@ -31,9 +31,9 @@ export async function GET(req: Request) {
   const linhas: LinhaPix[] = [];
 
   // === CLT CAD — saldos dos contracheques ===
-  if (cats.has('clt')) {
+  if (cats.has('clt') || cats.has('diferenca_ret')) {
     const { data: ccs } = await supabase.from('v_contracheques')
-      .select('funcionario_id, funcionario_nome, saldo_a_pagar_v')
+      .select('funcionario_id, funcionario_nome, saldo_a_pagar_v, diferenca_retroativa_v')
       .eq('competencia', compIni);
     const ids = (ccs ?? []).map((c) => c.funcionario_id);
     if (ids.length) {
@@ -41,9 +41,20 @@ export async function GET(req: Request) {
       const mapPix = new Map((fns ?? []).map((f) => [f.id, f.pix]));
       for (const c of ccs ?? []) {
         const chave = mapPix.get(c.funcionario_id);
-        const valor = Number(c.saldo_a_pagar_v); // saldo zera quando pago/segurado
-        if (chave && valor > 0) {
-          linhas.push({ nome: c.funcionario_nome, chave, valor, data: dataPg, descricao: 'Saldo folha mensal' });
+        if (!chave) continue;
+        // Saldo do contracheque oficial (zera quando pago/segurado)
+        if (cats.has('clt')) {
+          const valor = Number(c.saldo_a_pagar_v);
+          if (valor > 0) {
+            linhas.push({ nome: c.funcionario_nome, chave, valor, data: dataPg, descricao: 'Saldo folha mensal' });
+          }
+        }
+        // Diferença retroativa (complemento por dias trabalhados antes de 05/11 — fora do contracheque)
+        if (cats.has('diferenca_ret')) {
+          const valor = Number(c.diferenca_retroativa_v ?? 0);
+          if (valor > 0) {
+            linhas.push({ nome: c.funcionario_nome, chave, valor, data: dataPg, descricao: 'Complemento retroativo (dias antes de 05/11)' });
+          }
         }
       }
     }

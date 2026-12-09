@@ -42,6 +42,8 @@ type CcLinha = {
   base_fgts_v: number;
   rescisao: boolean;
   data_demissao: string | null;
+  diferenca_retroativa_v: number;
+  diferenca_retroativa_motivo: string | null;
 };
 
 type FuncAcordo = {
@@ -78,7 +80,7 @@ export default async function Fechamento({ searchParams }: { searchParams: Promi
   const compFim = new Date(Date.UTC(a, m, 0)).toISOString().slice(0, 10);
 
   // 1) Pessoal CLT
-  const { data: ccsRaw } = await supabase.from('v_contracheques').select('funcionario_nome, cpf, total_vencimentos_v, inss_v, adiantamento_v, liquido_v, saldo_a_pagar_v, pago_em, segurado_em, segurado_motivo, base_inss_v, base_fgts_v, rescisao, data_demissao')
+  const { data: ccsRaw } = await supabase.from('v_contracheques').select('funcionario_nome, cpf, total_vencimentos_v, inss_v, adiantamento_v, liquido_v, saldo_a_pagar_v, pago_em, segurado_em, segurado_motivo, base_inss_v, base_fgts_v, rescisao, data_demissao, diferenca_retroativa_v, diferenca_retroativa_motivo')
     .eq('competencia', compIni)
     .is('pago_em', null)
     .is('segurado_em', null)
@@ -162,6 +164,12 @@ export default async function Fechamento({ searchParams }: { searchParams: Promi
   const cltSaldo = sumCLT('saldo_a_pagar_v');
   const cltBaseInss = sumCLT('base_inss_v');
   const cltBaseFgts = sumCLT('base_fgts_v');
+  // Diferenças retroativas — valores que a contabilidade NÃO colocou no contracheque oficial
+  // (dias trabalhados antes da admissão formal) e que a CAD paga separadamente como complemento.
+  // Os saldos CLT acima ficam intactos (serão pagos como a contabilidade calculou);
+  // esses valores entram como linha à parte no total final.
+  const diferencasRet = ccs.filter((l) => Number(l.diferenca_retroativa_v ?? 0) > 0);
+  const totDifRet = diferencasRet.reduce((s, l) => s + Number(l.diferenca_retroativa_v ?? 0), 0);
   const fgtsEmpresa = cltBaseFgts * ALIQ_FGTS;
   const inssPatronal = cltBaseInss * aliq.inss;
   const rat = cltBaseInss * aliq.rat;
@@ -192,7 +200,7 @@ export default async function Fechamento({ searchParams }: { searchParams: Promi
   const totTCadto = pessoalTerc.reduce((s, f) => s + f.adto_20_11, 0);
   const totTCsaldo = pessoalTerc.reduce((s, f) => s + saldoAcordo(f), 0);
 
-  const saidaCaixa = cltSaldo + totPJsaldo + totACsaldo + totTCsaldo + fgtsEmpresa + gps;
+  const saidaCaixa = cltSaldo + totPJsaldo + totACsaldo + totTCsaldo + totDifRet + fgtsEmpresa + gps;
 
   const csvCab = ['Categoria', 'Empresa', 'Funcionário', 'CPF', 'Bruto / Salário', 'INSS empregado', 'Adto 20/11', 'Saldo a pagar 05/12'];
   const csv = [
@@ -200,6 +208,7 @@ export default async function Fechamento({ searchParams }: { searchParams: Promi
     ...acordosPJ.map((f) => ['PJ', 'CAD', f.nome, '', Number(f.salario_efetivo ?? 0), 0, f.adto_20_11, saldoAcordo(f)]),
     ...acordosAC.map((f) => ['Contrato', 'CAD', f.nome, '', Number(f.salario_efetivo ?? 0), 0, f.adto_20_11, saldoAcordo(f)]),
     ...pessoalTerc.map((f) => ['Terceirizado/Parceira', f.empregador_nome ?? '', f.nome, '', Number(f.salario_efetivo ?? 0), 0, f.adto_20_11, saldoAcordo(f)]),
+    ...diferencasRet.map((l) => ['Diferença retroativa', 'CAD', l.funcionario_nome, l.cpf ?? '', '', '', '', Number(l.diferenca_retroativa_v)]),
   ];
 
   return (
@@ -230,6 +239,7 @@ export default async function Fechamento({ searchParams }: { searchParams: Promi
           </div>
           <div className="text-xs text-concreto-600 leading-relaxed">
             <div><b>Pagar aos funcionários (05/12):</b> {reais(cltSaldo + totPJsaldo + totACsaldo + totTCsaldo)}</div>
+            {totDifRet > 0 && <div><b>Diferenças retroativas a pagar à parte:</b> {reais(totDifRet)} <span className="text-concreto-500">(dias antes de 05/11)</span></div>}
             <div><b>Recolher ao governo:</b> {reais(fgtsEmpresa + gps)} &nbsp; <span className="text-concreto-500">(regime: {aliq.rotulo})</span></div>
           </div>
         </div>
@@ -243,6 +253,7 @@ export default async function Fechamento({ searchParams }: { searchParams: Promi
             { id: 'pj', rotulo: 'PJ — prestadores por contrato (Amanda, Gemerson, Samuel)', pessoas: acordosPJ.length, valor: totPJsaldo, grupo: 'funcionarios' },
             { id: 'acordo', rotulo: 'Contrato — Marcelo, Laércio, Gilvanido, João Vitor, Gêneson', pessoas: acordosAC.length, valor: totACsaldo, grupo: 'funcionarios' },
             { id: 'terceiros', rotulo: 'Terceirizados / Parceiras — A2 e Mundial 60% · IDERES e FÊNIX 50%', pessoas: pessoalTerc.length, valor: totTCsaldo, grupo: 'funcionarios' },
+            ...(totDifRet > 0 ? [{ id: 'diferenca_ret', rotulo: 'Diferenças retroativas — dias trabalhados antes de 05/11 (complemento à parte, fora do contracheque)', pessoas: diferencasRet.length, valor: totDifRet, grupo: 'funcionarios' as const }] : []),
             { id: 'fgts', rotulo: 'FGTS (GRF) — 8% sobre base FGTS', valor: fgtsEmpresa, grupo: 'encargos' },
             { id: 'inss_patronal', rotulo: `INSS patronal (empresa) — ${((aliq.inss + aliq.rat + aliq.terceiros) * 100).toFixed(1)}% sobre base INSS${aliq.terceiros > 0 ? ' (patronal + RAT + terceiros)' : ' (patronal + RAT)'}`, valor: inssPatronalTotal, grupo: 'encargos' },
             { id: 'inss_empregado', rotulo: 'INSS empregado — descontado do funcionário na folha', valor: cltInss, grupo: 'encargos' },
@@ -439,6 +450,41 @@ export default async function Fechamento({ searchParams }: { searchParams: Promi
           )}
         </div>
       </details>
+
+      {totDifRet > 0 && (
+        <details className="mb-3 rounded-lg border-2 border-atencao-300 bg-atencao-50/40" open>
+          <summary className="cursor-pointer select-none px-4 py-3 font-semibold text-atencao-800 hover:bg-atencao-50">
+            ▸ Diferenças retroativas — pagar à parte &nbsp;<span className="text-xs font-normal text-atencao-700">{diferencasRet.length} pessoa(s) — complemento {reais(totDifRet)}</span>
+          </summary>
+          <div className="border-t border-atencao-300 p-4">
+            <p className="mb-3 text-xs text-concreto-700">
+              Estes valores <b>NÃO estão no contracheque oficial da contabilidade</b>. Os saldos CLT acima já são pagos como vieram no contracheque (valor que a contabilidade calculou com base em 05/11).
+              Esses complementos cobrem os <b>dias trabalhados antes de 05/11</b> conforme a admissão real registrada no sistema — devem ser pagos à parte, por Pix direto do caixa CAD, como &quot;complemento salarial&quot; ou adiantamento retroativo.
+            </p>
+            <table className="tabela text-sm">
+              <thead><tr>
+                <th>Funcionário</th>
+                <th className="text-right">Diferença a pagar</th>
+                <th>Motivo</th>
+              </tr></thead>
+              <tbody>
+                {diferencasRet.map((l) => (
+                  <tr key={l.funcionario_nome}>
+                    <td><b>{l.funcionario_nome}</b></td>
+                    <td className="text-right font-mono font-bold text-atencao-800">{reais(Number(l.diferenca_retroativa_v))}</td>
+                    <td className="text-xs text-concreto-600">{l.diferenca_retroativa_motivo ?? '—'}</td>
+                  </tr>
+                ))}
+                <tr className="bg-atencao-100 font-semibold">
+                  <td>Total diferenças retroativas</td>
+                  <td className="text-right font-mono text-atencao-900">{reais(totDifRet)}</td>
+                  <td></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </details>
+      )}
 
       <details className="mb-3 rounded-lg border border-concreto-200 bg-superficie">
         <summary className="cursor-pointer select-none px-4 py-3 font-semibold text-concreto-800 hover:bg-concreto-50">

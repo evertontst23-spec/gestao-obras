@@ -85,7 +85,8 @@ function GerarPlanilhaC6({ mes, marcadas }: { mes: string; marcadas: Set<string>
   });
 
   // só categorias de funcionários (FGTS/INSS não vão por Pix, são GPS/GRF)
-  const catsFuncionarios = ['clt', 'pj', 'acordo', 'terceiros'];
+  // diferenca_ret também vai pela planilha C6 (Pix direto pra pessoa como complemento)
+  const catsFuncionarios = ['clt', 'pj', 'acordo', 'terceiros', 'diferenca_ret'];
   const catsSelecionadas = catsFuncionarios.filter((c) => marcadas.has(c));
   const semCat = catsSelecionadas.length === 0;
   const [a, m, d] = dataPg.split('-');
@@ -114,7 +115,7 @@ function GerarPlanilhaC6({ mes, marcadas }: { mes: string; marcadas: Set<string>
           <div className="flex gap-1 flex-wrap">
             {catsSelecionadas.length > 0 ? catsSelecionadas.map((c) => (
               <span key={c} className="rounded-md bg-sinal-100 px-2 py-0.5 text-[11px] font-semibold text-sinal-800 uppercase">
-                {c === 'clt' ? 'CLT' : c === 'pj' ? 'PJ' : c === 'acordo' ? 'Contrato' : 'Terceiros'}
+                {c === 'clt' ? 'CLT' : c === 'pj' ? 'PJ' : c === 'acordo' ? 'Contrato' : c === 'diferenca_ret' ? 'Dif. retroativa' : 'Terceiros'}
               </span>
             )) : <span className="text-atraso-700">Marque pelo menos uma categoria</span>}
           </div>
