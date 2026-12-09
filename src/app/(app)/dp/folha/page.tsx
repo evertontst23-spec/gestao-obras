@@ -66,6 +66,10 @@ export default async function Folha({ searchParams }: { searchParams: Promise<{ 
       <Cabecalho titulo="Folha" sub="O que vai ser pago de salário no mês — por centro de custo, empresa ou instituto. Valores editáveis enquanto o pagamento está em conferência."
         acoes={<BotaoImprimir rotulo="Imprimir / PDF" />} />
       <AbasDP atual="folha" mes={mes} />
+      <div className="nao-imprimir mb-5 rounded-lg border border-sinal-300 bg-sinal-50 px-4 py-3 text-sm text-sinal-900">
+        <b>Nova folha disponível — tela única com todos os vínculos e status de fechamento.</b>
+        <br />Esta tela mistura cálculo da folha, lista de pagamentos, exportação C6 e tirar/segurar funcionários. A nova <Link className="link font-semibold" href={`/dp/folha-completa?mes=${mes}`}>Folha completa</Link> separa cada coisa: só o cálculo por funcionário, com botões de <i>fechar adto</i> e <i>fechar folha do mês</i>. Pagamento C6 e tirar/segurar foram movidos para <Link className="link" href="/dp/pagamentos">Pagamentos</Link> e <Link className="link" href={`/dp/fechamento?mes=${mes}`}>Fechamento mensal</Link>.
+      </div>
       <div className="nao-imprimir mb-4 flex flex-wrap items-center gap-2 text-sm">
         <span className="font-semibold text-concreto-600">Mês:</span>
         {comps.map((c) => (
