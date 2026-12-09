@@ -28,6 +28,7 @@ function aliquotasPatronais(regime: Regime) {
 }
 
 type CcLinha = {
+  funcionario_id: string;
   funcionario_nome: string;
   cpf: string | null;
   total_vencimentos_v: number;
@@ -80,12 +81,20 @@ export default async function Fechamento({ searchParams }: { searchParams: Promi
   const compFim = new Date(Date.UTC(a, m, 0)).toISOString().slice(0, 10);
 
   // 1) Pessoal CLT
-  const { data: ccsRaw } = await supabase.from('v_contracheques').select('funcionario_nome, cpf, total_vencimentos_v, inss_v, adiantamento_v, liquido_v, saldo_a_pagar_v, pago_em, segurado_em, segurado_motivo, base_inss_v, base_fgts_v, rescisao, data_demissao, diferenca_retroativa_v, diferenca_retroativa_motivo')
+  const { data: ccsRaw } = await supabase.from('v_contracheques').select('funcionario_id, funcionario_nome, cpf, total_vencimentos_v, inss_v, adiantamento_v, liquido_v, saldo_a_pagar_v, pago_em, segurado_em, segurado_motivo, base_inss_v, base_fgts_v, rescisao, data_demissao, diferenca_retroativa_v, diferenca_retroativa_motivo')
     .eq('competencia', compIni)
     .is('pago_em', null)
     .is('segurado_em', null)
     .order('funcionario_nome');
   const ccs = (ccsRaw ?? []) as CcLinha[];
+
+  // Dados de pagamento (Pix + banco) dos funcionários CLT, para mostrar junto com as diferenças
+  const mapPix = new Map<string, { pix: string | null; banco: string | null }>();
+  const cltIds = ccs.map((c) => c.funcionario_id).filter(Boolean);
+  if (cltIds.length) {
+    const { data: fns } = await supabase.from('funcionarios').select('id, pix, banco').in('id', cltIds);
+    (fns ?? []).forEach((f) => mapPix.set(f.id, { pix: f.pix, banco: f.banco }));
+  }
 
   // 2) PJ, acordo (contrato) e terceirizados/parceiros (CAD paga 50% adto + 50% saldo)
   const { data: pjAcordo } = await supabase.from('v_funcionarios')
@@ -461,27 +470,66 @@ export default async function Fechamento({ searchParams }: { searchParams: Promi
               Estes valores <b>NÃO estão no contracheque oficial da contabilidade</b>. Os saldos CLT acima já são pagos como vieram no contracheque (valor que a contabilidade calculou com base em 05/11).
               Esses complementos cobrem os <b>dias trabalhados antes de 05/11</b> conforme a admissão real registrada no sistema — devem ser pagos à parte, por Pix direto do caixa CAD, como &quot;complemento salarial&quot; ou adiantamento retroativo.
             </p>
-            <table className="tabela text-sm">
-              <thead><tr>
-                <th>Funcionário</th>
-                <th className="text-right">Diferença a pagar</th>
-                <th>Motivo</th>
-              </tr></thead>
-              <tbody>
-                {diferencasRet.map((l) => (
-                  <tr key={l.funcionario_nome}>
-                    <td><b>{l.funcionario_nome}</b></td>
-                    <td className="text-right font-mono font-bold text-atencao-800">{reais(Number(l.diferenca_retroativa_v))}</td>
-                    <td className="text-xs text-concreto-600">{l.diferenca_retroativa_motivo ?? '—'}</td>
+            <div className="overflow-x-auto">
+              <table className="tabela whitespace-nowrap text-sm">
+                <thead><tr>
+                  <th>Funcionário</th>
+                  <th>CPF</th>
+                  <th className="text-right">Diferença a pagar</th>
+                  <th>Chave Pix</th>
+                  <th>Banco</th>
+                  <th>Motivo</th>
+                </tr></thead>
+                <tbody>
+                  {diferencasRet.map((l) => {
+                    const dados = mapPix.get(l.funcionario_id);
+                    const chave = dados?.pix ?? null;
+                    const banco = dados?.banco ?? null;
+                    return (
+                      <tr key={l.funcionario_nome}>
+                        <td><b>{l.funcionario_nome}</b></td>
+                        <td className="font-mono text-xs text-concreto-600">{l.cpf ?? '—'}</td>
+                        <td className="text-right font-mono font-bold text-atencao-800">{reais(Number(l.diferenca_retroativa_v))}</td>
+                        <td className="font-mono text-xs">
+                          {chave ? (
+                            <span className="inline-flex items-center gap-1">
+                              <span className="rounded bg-sinal-100 px-1.5 py-0.5 font-semibold text-sinal-800">{chave}</span>
+                            </span>
+                          ) : <span className="text-atraso-700">⚠ sem Pix</span>}
+                        </td>
+                        <td className="text-xs">{banco ?? <span className="text-concreto-400">não informado</span>}</td>
+                        <td className="text-xs text-concreto-600">{l.diferenca_retroativa_motivo ?? '—'}</td>
+                      </tr>
+                    );
+                  })}
+                  <tr className="bg-atencao-100 font-semibold">
+                    <td colSpan={2}>Total diferenças retroativas</td>
+                    <td className="text-right font-mono text-atencao-900">{reais(totDifRet)}</td>
+                    <td colSpan={3} className="text-xs text-concreto-600">{diferencasRet.filter((l) => !mapPix.get(l.funcionario_id)?.pix).length > 0 ? `⚠ ${diferencasRet.filter((l) => !mapPix.get(l.funcionario_id)?.pix).length} pessoa(s) sem Pix cadastrado` : 'Todos têm Pix cadastrado'}</td>
                   </tr>
-                ))}
-                <tr className="bg-atencao-100 font-semibold">
-                  <td>Total diferenças retroativas</td>
-                  <td className="text-right font-mono text-atencao-900">{reais(totDifRet)}</td>
-                  <td></td>
-                </tr>
-              </tbody>
-            </table>
+                </tbody>
+              </table>
+            </div>
+
+            <div className="nao-imprimir mt-4 rounded-lg border-2 border-sinal-400 bg-sinal-50/50 p-3">
+              <div className="mb-2 flex items-start gap-3">
+                <div className="text-xl">📥</div>
+                <div className="flex-1">
+                  <div className="font-semibold text-concreto-800">Gerar planilha C6 — só das diferenças retroativas</div>
+                  <p className="mt-1 text-xs text-concreto-600">
+                    Baixa a planilha de Pix em massa (modelo oficial do C6) só com os complementos retroativos.
+                    Use essa planilha para fazer os Pix direto no app do C6 Bank.
+                  </p>
+                </div>
+              </div>
+              <div className="mt-2 flex flex-wrap items-end gap-3">
+                <a href={`/dp/fechamento/c6?mes=${mes}&data=${encodeURIComponent(new Date(Date.UTC(a, m, 5)).toISOString().slice(8, 10) + '/' + String(m + 1).padStart(2, '0') + '/' + a)}&cats=diferenca_ret`}
+                  className="rounded-md border border-sinal-600 bg-sinal-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-sinal-700">
+                  Baixar planilha C6 — só diferenças (.xlsx)
+                </a>
+                <span className="text-xs text-concreto-600">Data padrão: dia 05/{String(m + 1).padStart(2, '0')}. Pode alterar depois de gerar.</span>
+              </div>
+            </div>
           </div>
         </details>
       )}
