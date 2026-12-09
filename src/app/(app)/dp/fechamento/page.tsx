@@ -78,7 +78,11 @@ export default async function Fechamento({ searchParams }: { searchParams: Promi
   const compFim = new Date(Date.UTC(a, m, 0)).toISOString().slice(0, 10);
 
   // 1) Pessoal CLT
-  const { data: ccsRaw } = await supabase.from('v_contracheques').select('funcionario_nome, cpf, total_vencimentos_v, inss_v, adiantamento_v, liquido_v, saldo_a_pagar_v, pago_em, segurado_em, segurado_motivo, base_inss_v, base_fgts_v, rescisao, data_demissao').eq('competencia', compIni).order('funcionario_nome');
+  const { data: ccsRaw } = await supabase.from('v_contracheques').select('funcionario_nome, cpf, total_vencimentos_v, inss_v, adiantamento_v, liquido_v, saldo_a_pagar_v, pago_em, segurado_em, segurado_motivo, base_inss_v, base_fgts_v, rescisao, data_demissao')
+    .eq('competencia', compIni)
+    .is('pago_em', null)
+    .is('segurado_em', null)
+    .order('funcionario_nome');
   const ccs = (ccsRaw ?? []) as CcLinha[];
 
   // 2) PJ, acordo (contrato) e terceirizados/parceiros (CAD paga 50% adto + 50% saldo)
@@ -268,20 +272,15 @@ export default async function Fechamento({ searchParams }: { searchParams: Promi
               </tr></thead>
               <tbody>
                 {ccs.map((l) => (
-                  <tr key={l.funcionario_nome} className={l.pago_em ? 'bg-ok-50/40 text-concreto-500' : l.segurado_em ? 'bg-atencao-50/60 text-concreto-500' : l.rescisao ? 'bg-atencao-50/40' : ''}>
+                  <tr key={l.funcionario_nome} className={l.rescisao ? 'bg-atencao-50/40' : ''}>
                     <td>
                       <b>{l.funcionario_nome}</b>
                       {l.rescisao && <> &nbsp;<Selo cor="bg-atencao-100 text-atencao-800">RESCISÃO</Selo></>}
-                      {l.pago_em && <> &nbsp;<Selo cor="bg-ok-100 text-ok-800">✓ PAGO</Selo></>}
-                      {l.segurado_em && <> &nbsp;<Selo cor="bg-atencao-200 text-atencao-900">⏸ SEGURADO</Selo></>}
-                      {l.segurado_motivo && <div className="text-xs italic text-concreto-500">{l.segurado_motivo}</div>}
                     </td>
                     <td className="text-right font-mono">{reais(l.total_vencimentos_v)}</td>
                     <td className="text-right font-mono text-atraso-700">{reais(l.inss_v)}</td>
                     <td className="text-right font-mono text-concreto-500">−{reais(l.adiantamento_v)}</td>
-                    <td className="text-right font-mono font-bold text-ok-700">
-                      {(l.pago_em || l.segurado_em) ? <span className="text-concreto-400 line-through">{reais(l.liquido_v)}</span> : reais(l.liquido_v)}
-                    </td>
+                    <td className="text-right font-mono font-bold text-ok-700">{reais(l.liquido_v)}</td>
                   </tr>
                 ))}
                 <tr className="bg-concreto-50 font-semibold">
