@@ -181,8 +181,14 @@ export default async function Fechamento({ searchParams }: { searchParams: Promi
       dias_trabalhados: dias, dias_do_mes: diasDoMes, valor_mes: valorMes,
     };
   });
-  // CAD: só PJ e Contrato ativos com dias no mês
-  const acordos: FuncAcordo[] = todosAcordos.filter((f) => (f.vinculo === 'pj' || f.vinculo === 'acordo') && f.dias_trabalhados > 0);
+  // Puxa IDs dos funcionários que já têm complemento retroativo (salário já está dentro do complemento)
+  // pra NÃO duplicar na seção Contrato/PJ.
+  const { data: compIds } = await supabase.from('fechamento_complementos')
+    .select('funcionario_id').eq('competencia', compIni).is('pago_em', null);
+  const idsComComplemento = new Set((compIds ?? []).map((c) => c.funcionario_id));
+
+  // CAD: só PJ e Contrato ativos com dias no mês — exclui quem tem complemento retroativo (vai aparecer lá)
+  const acordos: FuncAcordo[] = todosAcordos.filter((f) => (f.vinculo === 'pj' || f.vinculo === 'acordo') && f.dias_trabalhados > 0 && !idsComComplemento.has(f.id));
   // Terceirizados/parceiras: pagos pela CAD como adto quinzenal + saldo (só quem recebeu adto)
   const pessoalTerc: FuncAcordo[] = todosAcordos.filter((f) => (f.vinculo === 'clt_parceira' || f.vinculo === 'terceirizado') && f.adto_20_11 > 0);
 
