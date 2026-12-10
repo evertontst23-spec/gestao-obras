@@ -89,12 +89,34 @@ export default async function Fechamento({ searchParams }: { searchParams: Promi
   const ccs = (ccsRaw ?? []) as CcLinha[];
 
   // Dados de pagamento (Pix + banco) dos funcionários CLT, para mostrar junto com as diferenças
-  const mapPix = new Map<string, { pix: string | null; banco: string | null }>();
+  const mapPix = new Map<string, { pix: string | null; banco: string | null; cpf: string | null; nome: string | null }>();
   const cltIds = ccs.map((c) => c.funcionario_id).filter(Boolean);
   if (cltIds.length) {
-    const { data: fns } = await supabase.from('funcionarios').select('id, pix, banco').in('id', cltIds);
-    (fns ?? []).forEach((f) => mapPix.set(f.id, { pix: f.pix, banco: f.banco }));
+    const { data: fns } = await supabase.from('funcionarios').select('id, nome, cpf, pix, banco').in('id', cltIds);
+    (fns ?? []).forEach((f) => mapPix.set(f.id, { pix: f.pix, banco: f.banco, cpf: f.cpf, nome: f.nome }));
   }
+
+  // Complementos retroativos para contrato/PJ/terceirizado (alimentação, acertos, bônus) — à parte do contracheque CLT
+  type Complemento = { funcionario_id: string; funcionario_nome: string; cpf: string | null; pix: string | null; banco: string | null; valor: number; motivo: string | null; categoria: string };
+  const { data: compRaw } = await supabase.from('fechamento_complementos')
+    .select('funcionario_id, valor, motivo, categoria').eq('competencia', compIni).is('pago_em', null);
+  const complementos: Complemento[] = [];
+  if ((compRaw ?? []).length) {
+    const cIds = (compRaw ?? []).map((c) => c.funcionario_id);
+    const { data: fns } = await supabase.from('funcionarios').select('id, nome, cpf, pix, banco').in('id', cIds);
+    const mapC = new Map((fns ?? []).map((f) => [f.id, f]));
+    (compRaw ?? []).forEach((c) => {
+      const f = mapC.get(c.funcionario_id);
+      if (!f) return;
+      complementos.push({
+        funcionario_id: c.funcionario_id, funcionario_nome: f.nome,
+        cpf: f.cpf, pix: f.pix, banco: f.banco,
+        valor: Number(c.valor), motivo: c.motivo, categoria: c.categoria,
+      });
+    });
+    complementos.sort((a, b) => a.funcionario_nome.localeCompare(b.funcionario_nome));
+  }
+  const totComplementos = complementos.reduce((s, c) => s + c.valor, 0);
 
   // 2) PJ, acordo (contrato) e terceirizados/parceiros (CAD paga 50% adto + 50% saldo)
   const { data: pjAcordo } = await supabase.from('v_funcionarios')
@@ -209,7 +231,7 @@ export default async function Fechamento({ searchParams }: { searchParams: Promi
   const totTCadto = pessoalTerc.reduce((s, f) => s + f.adto_20_11, 0);
   const totTCsaldo = pessoalTerc.reduce((s, f) => s + saldoAcordo(f), 0);
 
-  const saidaCaixa = cltSaldo + totPJsaldo + totACsaldo + totTCsaldo + totDifRet + fgtsEmpresa + gps;
+  const saidaCaixa = cltSaldo + totPJsaldo + totACsaldo + totTCsaldo + totDifRet + totComplementos + fgtsEmpresa + gps;
 
   const csvCab = ['Categoria', 'Empresa', 'Funcionário', 'CPF', 'Bruto / Salário', 'INSS empregado', 'Adto 20/11', 'Saldo a pagar 05/12'];
   const csv = [
@@ -248,7 +270,7 @@ export default async function Fechamento({ searchParams }: { searchParams: Promi
           </div>
           <div className="text-xs text-concreto-600 leading-relaxed">
             <div><b>Pagar aos funcionários (05/12):</b> {reais(cltSaldo + totPJsaldo + totACsaldo + totTCsaldo)}</div>
-            {totDifRet > 0 && <div><b>Diferenças retroativas a pagar à parte:</b> {reais(totDifRet)} <span className="text-concreto-500">(dias antes de 05/11)</span></div>}
+            {(totDifRet > 0 || totComplementos > 0) && <div><b>Diferenças retroativas a pagar à parte:</b> {reais(totDifRet + totComplementos)} <span className="text-concreto-500">(CLT + complementos contrato/PJ)</span></div>}
             <div><b>Recolher ao governo:</b> {reais(fgtsEmpresa + gps)} &nbsp; <span className="text-concreto-500">(regime: {aliq.rotulo})</span></div>
           </div>
         </div>
@@ -262,7 +284,7 @@ export default async function Fechamento({ searchParams }: { searchParams: Promi
             { id: 'pj', rotulo: 'PJ — prestadores por contrato (Amanda, Gemerson, Samuel)', pessoas: acordosPJ.length, valor: totPJsaldo, grupo: 'funcionarios' },
             { id: 'acordo', rotulo: 'Contrato — Marcelo, Laércio, Gilvanido, João Vitor, Gêneson', pessoas: acordosAC.length, valor: totACsaldo, grupo: 'funcionarios' },
             { id: 'terceiros', rotulo: 'Terceirizados / Parceiras — A2 e Mundial 60% · IDERES e FÊNIX 50%', pessoas: pessoalTerc.length, valor: totTCsaldo, grupo: 'funcionarios' },
-            ...(totDifRet > 0 ? [{ id: 'diferenca_ret', rotulo: 'Diferenças retroativas — dias trabalhados antes de 05/11 (complemento à parte, fora do contracheque)', pessoas: diferencasRet.length, valor: totDifRet, grupo: 'funcionarios' as const }] : []),
+            ...(totDifRet + totComplementos > 0 ? [{ id: 'diferenca_ret', rotulo: 'Diferenças retroativas — complementos à parte (dias antes de 05/11 + alimentação de contrato/PJ)', pessoas: diferencasRet.length + complementos.length, valor: totDifRet + totComplementos, grupo: 'funcionarios' as const }] : []),
             { id: 'fgts', rotulo: 'FGTS (GRF) — 8% sobre base FGTS', valor: fgtsEmpresa, grupo: 'encargos' },
             { id: 'inss_patronal', rotulo: `INSS patronal (empresa) — ${((aliq.inss + aliq.rat + aliq.terceiros) * 100).toFixed(1)}% sobre base INSS${aliq.terceiros > 0 ? ' (patronal + RAT + terceiros)' : ' (patronal + RAT)'}`, valor: inssPatronalTotal, grupo: 'encargos' },
             { id: 'inss_empregado', rotulo: 'INSS empregado — descontado do funcionário na folha', valor: cltInss, grupo: 'encargos' },
@@ -460,10 +482,10 @@ export default async function Fechamento({ searchParams }: { searchParams: Promi
         </div>
       </details>
 
-      {totDifRet > 0 && (
+      {(totDifRet + totComplementos) > 0 && (
         <details className="mb-3 rounded-lg border-2 border-atencao-300 bg-atencao-50/40" open>
           <summary className="cursor-pointer select-none px-4 py-3 font-semibold text-atencao-800 hover:bg-atencao-50">
-            ▸ Diferenças retroativas — pagar à parte &nbsp;<span className="text-xs font-normal text-atencao-700">{diferencasRet.length} pessoa(s) — complemento {reais(totDifRet)}</span>
+            ▸ Diferenças retroativas — pagar à parte &nbsp;<span className="text-xs font-normal text-atencao-700">{diferencasRet.length + complementos.length} pessoa(s) — complemento {reais(totDifRet + totComplementos)}</span>
           </summary>
           <div className="border-t border-atencao-300 p-4">
             <p className="mb-3 text-xs text-concreto-700">
@@ -502,10 +524,28 @@ export default async function Fechamento({ searchParams }: { searchParams: Promi
                       </tr>
                     );
                   })}
+                  {complementos.map((c) => (
+                    <tr key={`comp-${c.funcionario_id}`} className="bg-sinal-50/30">
+                      <td><b>{c.funcionario_nome}</b> <Selo cor="bg-sinal-100 text-sinal-800">{c.categoria === 'acordo' ? 'CONTRATO' : c.categoria.toUpperCase()}</Selo></td>
+                      <td className="font-mono text-xs text-concreto-600">{c.cpf ?? '—'}</td>
+                      <td className="text-right font-mono font-bold text-atencao-800">{reais(c.valor)}</td>
+                      <td className="font-mono text-xs">
+                        {c.pix ? <span className="rounded bg-sinal-100 px-1.5 py-0.5 font-semibold text-sinal-800">{c.pix}</span> : <span className="text-atraso-700">⚠ sem Pix</span>}
+                      </td>
+                      <td className="text-xs">{c.banco ?? <span className="text-concreto-400">não informado</span>}</td>
+                      <td className="text-xs text-concreto-600">{c.motivo ?? '—'}</td>
+                    </tr>
+                  ))}
                   <tr className="bg-atencao-100 font-semibold">
                     <td colSpan={2}>Total diferenças retroativas</td>
-                    <td className="text-right font-mono text-atencao-900">{reais(totDifRet)}</td>
-                    <td colSpan={3} className="text-xs text-concreto-600">{diferencasRet.filter((l) => !mapPix.get(l.funcionario_id)?.pix).length > 0 ? `⚠ ${diferencasRet.filter((l) => !mapPix.get(l.funcionario_id)?.pix).length} pessoa(s) sem Pix cadastrado` : 'Todos têm Pix cadastrado'}</td>
+                    <td className="text-right font-mono text-atencao-900">{reais(totDifRet + totComplementos)}</td>
+                    <td colSpan={3} className="text-xs text-concreto-600">
+                      {(() => {
+                        const semPix = diferencasRet.filter((l) => !mapPix.get(l.funcionario_id)?.pix).length
+                          + complementos.filter((c) => !c.pix).length;
+                        return semPix > 0 ? `⚠ ${semPix} pessoa(s) sem Pix cadastrado` : 'Todos têm Pix cadastrado';
+                      })()}
+                    </td>
                   </tr>
                 </tbody>
               </table>
