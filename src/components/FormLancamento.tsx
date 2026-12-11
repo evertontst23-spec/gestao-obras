@@ -9,6 +9,7 @@ type Op = { id: string; codigo?: string; nome: string };
 export function FormLancamento({ obras, fornecedores, hoje, obraFixa, restrito = false }: { obras: Op[]; fornecedores: Op[]; hoje: string; obraFixa?: string; restrito?: boolean }) {
   const [tipo, setTipo] = useState<'despesa' | 'receita'>('despesa');
   const [pago, setPago] = useState(false);
+  const [obraModo, setObraModo] = useState<'lista' | 'nova'>('lista');
   const cats = tipo === 'despesa' ? CATEGORIAS_DESPESA : CATEGORIAS_RECEITA;
   return (
     <UploadArquivo pasta="fin/docs" acao={criarLancamento} rotuloBotao="Registrar lançamento" exigirArquivo={false}>
@@ -27,7 +28,29 @@ export function FormLancamento({ obras, fornecedores, hoje, obraFixa, restrito =
         <Campo rotulo="Competência"><input type="date" name="competencia" defaultValue={hoje} className="entrada" /></Campo>
       </div>
       {obraFixa ? <input type="hidden" name="obra_id" value={obraFixa} /> : (
-        <Campo rotulo="Obra (centro de custo)"><select name="obra_id" className="entrada"><option value="">Administração central</option>{obras.map((o) => <option key={o.id} value={o.id}>{o.codigo} — {o.nome}</option>)}</select></Campo>)}
+        <Campo rotulo="Obra (centro de custo)">
+          <div className="mb-2 flex gap-1 rounded-md bg-concreto-100 p-1 text-xs font-semibold">
+            <button type="button" onClick={() => setObraModo('lista')}
+              className={`flex-1 min-h-[32px] rounded ${obraModo === 'lista' ? 'bg-superficie text-concreto-900 shadow-sm' : 'text-concreto-600'}`}>
+              Selecionar da lista
+            </button>
+            <button type="button" onClick={() => setObraModo('nova')}
+              className={`flex-1 min-h-[32px] rounded ${obraModo === 'nova' ? 'bg-sinal-500 text-white shadow-sm' : 'text-concreto-600'}`}>
+              + Nova obra (digitar)
+            </button>
+          </div>
+          {obraModo === 'lista' ? (
+            <select name="obra_id" className="entrada">
+              <option value="">Administração central</option>
+              {obras.map((o) => <option key={o.id} value={o.id}>{o.codigo} — {o.nome}</option>)}
+            </select>
+          ) : (
+            <>
+              <input name="obra_nova_nome" className="entrada" placeholder="Ex.: Reforma do Mercado da Boa Vista" required={obraModo === 'nova'} />
+              <p className="mt-1 text-xs text-concreto-500">A obra será criada automaticamente no sistema e o lançamento vinculado a ela.</p>
+            </>
+          )}
+        </Campo>)}
       {tipo === 'despesa'
         ? <>
             <Campo rotulo="Fornecedor"><select name="fornecedor_id" className="entrada"><option value="">—</option>{fornecedores.map((f) => <option key={f.id} value={f.id}>{f.nome}</option>)}</select></Campo>

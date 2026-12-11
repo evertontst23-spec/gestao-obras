@@ -9,10 +9,28 @@ const brl = (v: string | null) => (v ? v.replace(/\./g, '').replace(',', '.') : 
 /** Novo lançamento (com comprovante opcional enviado antes para o Storage) */
 export async function criarLancamento(c: Record<string, string | null>): Promise<EstadoAcao> {
   const supabase = await criarClienteServidor();
-  const { error } = await supabase.rpc('lancamento_criar', { p: { ...c, valor: brl(c.valor), liquidado: c.liquidado === 'on', restrito: c.restrito === 'on' } });
+  // Se o usuário escolheu "Nova obra (digitar)", cria a obra primeiro e usa o id gerado.
+  const novoNome = (c.obra_nova_nome ?? '').trim();
+  let obraId = c.obra_id ?? null;
+  if (novoNome) {
+    // Gera código automático a partir do nome: UPPERCASE, acentos removidos, até 20 chars.
+    const codigo = novoNome
+      .normalize('NFD').replace(/[̀-ͯ]/g, '')
+      .toUpperCase().replace(/[^A-Z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 20) || 'OBRA';
+    const { data: criada, error: errObra } = await supabase.from('obras').insert({
+      codigo, nome: novoNome, endereco: null, cliente: null,
+      situacao: 'em_andamento', arquivada: false,
+    }).select('id').single();
+    if (errObra) return { erro: mensagemErro(errObra) };
+    obraId = criada.id;
+  }
+  const payload = { ...c, obra_id: obraId, valor: brl(c.valor), liquidado: c.liquidado === 'on', restrito: c.restrito === 'on' };
+  delete (payload as Record<string, unknown>).obra_nova_nome;
+  const { error } = await supabase.rpc('lancamento_criar', { p: payload });
   if (error) return { erro: mensagemErro(error) };
   revalidatePath('/financeiro', 'layout');
-  return { ok: 'Lançamento registrado.' };
+  revalidatePath('/obras', 'layout');
+  return { ok: novoNome ? `Lançamento registrado e obra "${novoNome}" criada.` : 'Lançamento registrado.' };
 }
 
 export async function liquidarLancamento(c: Record<string, string | null>): Promise<EstadoAcao> {
