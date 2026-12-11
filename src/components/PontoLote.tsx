@@ -20,10 +20,11 @@ const COMUNS: { v: Sit; rotulo: string; ativo: string }[] = [
   { v: 'falta_justificada', rotulo: 'Falta justificada', ativo: 'border-atencao-500 bg-atencao-500 text-white' },
   { v: 'atestado', rotulo: 'Atestado', ativo: 'border-sky-600 bg-sky-600 text-white' },
 ];
-const OPCOES = [OK, ...COMUNS, { v: 'nada' as Sit, rotulo: 'Em branco', ativo: 'border-concreto-500 bg-concreto-500 text-white' }];
+const DESLIGADO = { v: 'desligado' as Sit, rotulo: 'Desligado', ativo: 'border-concreto-800 bg-concreto-800 text-white' };
+const OPCOES = [OK, ...COMUNS, DESLIGADO, { v: 'nada' as Sit, rotulo: 'Em branco', ativo: 'border-concreto-500 bg-concreto-500 text-white' }];
 const H24 = { v: 'ok24' as Sit, rotulo: 'Dia + noite (24h)', ativo: 'border-ok-700 bg-ok-700 text-white' };
-const OPCOES_FIXO = [{ ...OK, rotulo: 'Plantão' }, ...COMUNS, { v: 'folga' as Sit, rotulo: 'Folga', ativo: 'border-concreto-600 bg-concreto-600 text-white' }];
-const OPCOES_VIGIA = [{ ...OK, rotulo: 'Plantão' }, { v: 'folga' as Sit, rotulo: 'Folga da escala', ativo: 'border-concreto-600 bg-concreto-600 text-white' }, ...COMUNS];
+const OPCOES_FIXO = [{ ...OK, rotulo: 'Plantão' }, ...COMUNS, { v: 'folga' as Sit, rotulo: 'Folga', ativo: 'border-concreto-600 bg-concreto-600 text-white' }, DESLIGADO];
+const OPCOES_VIGIA = [{ ...OK, rotulo: 'Plantão' }, { v: 'folga' as Sit, rotulo: 'Folga da escala', ativo: 'border-concreto-600 bg-concreto-600 text-white' }, ...COMUNS, DESLIGADO];
 const CAMPOS_HORA: [keyof HorariosLote, string][] = [
   ['entrada', 'Entrada no expediente'], ['saida_almoco', 'Saída para o almoço'], ['volta_almoco', 'Volta do almoço'], ['largada', 'Largada'],
 ];
@@ -51,14 +52,14 @@ export function PontoLote({ dia, diaFormatado, linhas, horariosPadrao, turnoDupl
 
   const editaveis = visiveis.filter((l) => !l.ja);
   const cont = useMemo(() => {
-    const c: Record<Sit, number> = { ok: 0, ok24: 0, falta: 0, falta_justificada: 0, atestado: 0, nada: 0, folga: 0 };
+    const c: Record<Sit, number> = { ok: 0, ok24: 0, falta: 0, falta_justificada: 0, atestado: 0, desligado: 0, nada: 0, folga: 0 };
     editaveis.forEach((l) => { c[sit[l.id]] += 1; });
     return c;
   }, [sit, editaveis]);
   const semMotivo = editaveis.filter((l) => sit[l.id] === 'falta_justificada' && (obs[l.id] ?? '').trim().length < 3);
-  const gravaveis = cont.ok + cont.ok24 + cont.falta + cont.falta_justificada + cont.atestado;
+  const gravaveis = cont.ok + cont.ok24 + cont.falta + cont.falta_justificada + cont.atestado + cont.desligado;
   const resumo = [cont.ok && `${cont.ok} OK/plantão`, cont.ok24 && `${cont.ok24} plantão(ões) de 24h`, cont.falta && `${cont.falta} falta(s)`, cont.falta_justificada && `${cont.falta_justificada} falta(s) justificada(s)`,
-    cont.atestado && `${cont.atestado} atestado(s)`, cont.folga && `${cont.folga} vigia(s) de folga`].filter(Boolean).join(' · ');
+    cont.atestado && `${cont.atestado} atestado(s)`, cont.desligado && `${cont.desligado} desligamento(s)`, cont.folga && `${cont.folga} vigia(s) de folga`].filter(Boolean).join(' · ');
   const grupos = useMemo(() => {
     const m = new Map<string, LinhaLote[]>();
     visiveis.forEach((l) => m.set(l.obra, [...(m.get(l.obra) ?? []), l]));
@@ -151,6 +152,13 @@ export function PontoLote({ dia, diaFormatado, linhas, horariosPadrao, turnoDupl
                     </div>
                     {!l.ja && s === 'folga' && (
                       <p className="mt-1.5 text-xs text-concreto-500">{l.fixo ? 'Folga do vigia neste dia (não grava marcação).' : 'Não é o dia dele — folga da escala de vigia (não conta falta, não grava marcação).'}</p>)}
+                    {!l.ja && s === 'desligado' && (
+                      <div className="mt-2">
+                        <input value={obs[l.id] ?? ''} onChange={(e) => setObs((o) => ({ ...o, [l.id]: e.target.value }))}
+                          placeholder="Motivo do desligamento (ex.: pedido do funcionário, justa causa, fim de contrato)"
+                          className="entrada w-full py-1.5 text-sm" />
+                        <p className="mt-1 text-xs text-atencao-700">⚠ {diaFormatado} será o <b>último dia</b> dele. A partir do dia seguinte sai da lista de ativos e não aparece mais no ponto.</p>
+                      </div>)}
                     {!l.ja && (s === 'falta_justificada' || s === 'atestado') && (
                       <div className="mt-2 flex flex-wrap gap-2">
                         <input value={obs[l.id] ?? ''} onChange={(e) => setObs((o) => ({ ...o, [l.id]: e.target.value }))}
@@ -169,7 +177,7 @@ export function PontoLote({ dia, diaFormatado, linhas, horariosPadrao, turnoDupl
       {res?.erro && <p role="alert" className="rounded-md bg-atraso-50 px-3 py-2 text-sm text-atraso-700">{res.erro}</p>}
       {res && !res.erro && (
         <div role="status" className="rounded-md bg-ok-50 px-3 py-2 text-sm text-ok-800">
-          <b>Dia {diaFormatado} lançado:</b> {res.ok ?? 0} OK{res.plantao_24h ? ` (${res.plantao_24h} de 24h)` : ''}, {res.falta ?? 0} falta(s), {res.falta_justificada ?? 0} falta(s) justificada(s), {res.atestado ?? 0} atestado(s).
+          <b>Dia {diaFormatado} lançado:</b> {res.ok ?? 0} OK{res.plantao_24h ? ` (${res.plantao_24h} de 24h)` : ''}, {res.falta ?? 0} falta(s), {res.falta_justificada ?? 0} falta(s) justificada(s), {res.atestado ?? 0} atestado(s){res.desligado ? `, ${res.desligado} desligamento(s)` : ''}.
           {!!res.pulados?.length && <ul className="mt-1 list-disc pl-5 text-atencao-800">{res.pulados.map((p, i) => <li key={i}>{p.nome}: {p.motivo}</li>)}</ul>}
         </div>)}
 
