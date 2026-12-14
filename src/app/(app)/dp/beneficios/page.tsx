@@ -23,14 +23,28 @@ type Linha = { id: number; obra_id: string | null; funcionario_id: string; tipo:
   funcionarios: { nome: string; ativo: boolean; data_demissao: string | null; pix: string | null; banco: string | null; empregador_id: string | null; funcoes: { nome: string } | null;
     empregadores: { nome: string; pix: string | null; banco: string | null; beneficios_via_empresa: boolean } | null } | null };
 
-export default async function Beneficios({ searchParams }: { searchParams: Promise<{ mes?: string; obra?: string; tipo?: string; ver?: string; emp?: string }> }) {
+export default async function Beneficios({ searchParams }: { searchParams: Promise<{ mes?: string; comp?: string; obra?: string; tipo?: string; ver?: string; emp?: string }> }) {
   const sp = await searchParams;
   const { supabase, perfil } = await exigirPapel('admin', 'rh', 'financeiro');
   const pode = ['admin', 'rh'].includes(perfil.papel);
   const podePagar = ['admin', 'rh', 'financeiro'].includes(perfil.papel);
   const { data: comps } = await supabase.from('beneficio_competencias').select('*').order('competencia', { ascending: false });
-  const mes = sp.mes && /^\d{4}-\d{2}$/.test(sp.mes) ? sp.mes : (comps?.[0]?.competencia?.slice(0, 7) ?? mesAtual());
-  const comp = (comps ?? []).find((c) => c.competencia.slice(0, 7) === mes);
+  // Nome legível de uma competência (chip): "Dezembro 1ª tanda", "Dezembro 2ª tanda", etc. Quando só há uma no mês, usa só o nome do mês.
+  const rotuloComp = (c: { competencia: string }) => {
+    const mesC = c.competencia.slice(0, 7);
+    const mesmoMes = (comps ?? []).filter((x) => x.competencia.slice(0, 7) === mesC).sort((a, b) => a.competencia.localeCompare(b.competencia));
+    if (mesmoMes.length <= 1) return nomeMes(mesC);
+    const idx = mesmoMes.findIndex((x) => x.competencia === c.competencia);
+    const ord = ['1ª', '2ª', '3ª', '4ª'][idx] ?? `${idx + 1}ª`;
+    return `${nomeMes(mesC)} — ${ord} tanda`;
+  };
+  // Seletor: prioriza ?comp=<id>; senão ?mes=YYYY-MM pega a primeira competência do mês; senão a mais recente.
+  const comp = sp.comp
+    ? (comps ?? []).find((c) => c.id === sp.comp)
+    : sp.mes && /^\d{4}-\d{2}$/.test(sp.mes)
+      ? (comps ?? []).find((c) => c.competencia.slice(0, 7) === sp.mes)
+      : comps?.[0];
+  const mes = comp?.competencia.slice(0, 7) ?? (sp.mes && /^\d{4}-\d{2}$/.test(sp.mes) ? sp.mes : mesAtual());
   const filtro = sp.tipo === 'alimentacao' || sp.tipo === 'passagem' ? sp.tipo : null;
   const [{ data: linhasRaw }, { data: obras }, { data: funcs }] = await Promise.all([
     comp ? supabase.from('beneficio_linhas').select('*, funcionarios(nome, ativo, data_demissao, pix, banco, empregador_id, funcoes(nome), empregadores(nome, pix, banco, beneficios_via_empresa))').eq('competencia_id', comp.id) : Promise.resolve({ data: [] }),
@@ -60,7 +74,7 @@ export default async function Beneficios({ searchParams }: { searchParams: Promi
   const soma = (ls: Linha[], t?: string) => ls.filter((l) => (!t || l.tipo === t) && (!filtro || l.tipo === filtro)).reduce((s, l) => s + Number(l.valor_total), 0);
   const pessoas = (ls: Linha[]) => new Set(ls.filter((l) => !filtro || l.tipo === filtro).map((l) => l.funcionario_id)).size;
   const url = (o: { obra?: string | null; tipo?: string | null; ver?: 'obra' | 'empresa'; emp?: string | null }) => {
-    const q = new URLSearchParams({ mes });
+    const q = new URLSearchParams(comp ? { comp: comp.id } : { mes });
     const v = o.ver ?? (porEmp ? 'empresa' : 'obra'); const mudou = v !== (porEmp ? 'empresa' : 'obra');
     const ob = mudou ? null : o.obra === undefined ? obraSel : o.obra; const tp = o.tipo === undefined ? filtro : o.tipo;
     const em = mudou ? null : o.emp === undefined ? empSel : o.emp;
@@ -89,22 +103,23 @@ export default async function Beneficios({ searchParams }: { searchParams: Promi
         acoes={<BotaoImprimir rotulo="Imprimir / PDF" />} />
       <AbasDP atual="benef" />
       <div className="nao-imprimir mb-4 flex flex-wrap gap-2">
-        <Link href={`/dp/beneficios?mes=${mes}`} className="whitespace-nowrap rounded-full bg-concreto-900 px-3.5 py-1.5 text-sm font-semibold text-white">Por obra / Pix</Link>
+        <Link href={comp ? `/dp/beneficios?comp=${comp.id}` : `/dp/beneficios?mes=${mes}`} className="whitespace-nowrap rounded-full bg-concreto-900 px-3.5 py-1.5 text-sm font-semibold text-white">Por obra / Pix</Link>
         <Link href={`/dp/beneficios/flash?mes=${mes}`} className="whitespace-nowrap rounded-full px-3.5 py-1.5 text-sm font-semibold text-concreto-600 hover:bg-concreto-100">Flash (lançar dias)</Link>
       </div>
 
-      {/* mês */}
+      {/* Competência (1 chip por lançamento — vários no mesmo mês ficam como "1ª tanda", "2ª tanda") */}
       <div className="nao-imprimir mb-4 flex flex-wrap items-center gap-2 text-sm">
-        <span className="font-semibold text-concreto-600">Mês:</span>
+        <span className="font-semibold text-concreto-600">Período:</span>
         {(comps ?? []).map((c) => (
-          <Link key={c.id} href={`/dp/beneficios?mes=${c.competencia.slice(0, 7)}`} className={`${chip(c.competencia.slice(0, 7) === mes)} capitalize`}>
-            {nomeMes(c.competencia.slice(0, 7))}{c.status === 'fechada' && <Icone nome="cadeado" className="ml-1 inline h-3 w-3" />}</Link>))}
+          <Link key={c.id} href={`/dp/beneficios?comp=${c.id}`} className={`${chip(c.id === comp?.id)} capitalize`}>
+            {rotuloComp(c)}{c.status === 'fechada' && <Icone nome="cadeado" className="ml-1 inline h-3 w-3" />}</Link>))}
         {pode && (
           <details className="relative">
-            <summary className="cursor-pointer rounded-md border border-dashed border-concreto-400 px-3 py-1.5 font-semibold text-concreto-600">+ novo mês</summary>
+            <summary className="cursor-pointer rounded-md border border-dashed border-concreto-400 px-3 py-1.5 font-semibold text-concreto-600">+ nova tanda</summary>
             <FormAcao acao={criarMesBeneficios} className="absolute z-10 mt-2 flex w-72 flex-col gap-2 rounded-md border border-concreto-200 bg-superficie p-3 shadow">
-              <Campo rotulo="Mês"><input type="month" name="mes" required className="entrada" /></Campo>
+              <Campo rotulo="Data de início (dia 1 = mês inteiro, dia 15 = 2ª tanda…)"><input type="date" name="data_inicio" required className="entrada" /></Campo>
               <Campo rotulo="Dias úteis"><input name="dias_uteis" required inputMode="numeric" className="entrada" /></Campo>
+              <Campo rotulo="Observação (ex: 2ª tanda 15-22/12)"><input name="observacoes" className="entrada" /></Campo>
               <Botao>Criar</Botao>
             </FormAcao>
           </details>)}
