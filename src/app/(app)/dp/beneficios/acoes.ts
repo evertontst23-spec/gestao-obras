@@ -7,12 +7,18 @@ import { type EstadoAcao, mensagemErro, txt } from '@/lib/acoes';
 const n = (v: string | null) => (v == null || v.trim() === '' ? null : String(Number(v.includes(',') ? v.replace(/\./g, '').replace(',', '.') : v)));
 
 export async function criarMesBeneficios(_: EstadoAcao, f: FormData): Promise<EstadoAcao> {
+  // Aceita "mes" (YYYY-MM, para compatibilidade) ou "data_inicio" (YYYY-MM-DD, permite tandas no mesmo mês).
   const mes = txt(f, 'mes');
+  const dataInicio = txt(f, 'data_inicio');
+  const competencia = dataInicio ?? (mes ? `${mes}-01` : null);
+  if (!competencia) return { erro: 'Informe o mês ou a data de início.' };
   const supabase = await criarClienteServidor();
-  const { error } = await supabase.rpc('beneficio_competencia_criar', { p_mes: `${mes}-01`, p_dias_uteis: Number(txt(f, 'dias_uteis') ?? 0), p_obs: txt(f, 'observacoes') });
+  const { data, error } = await supabase.rpc('beneficio_competencia_criar', { p_mes: competencia, p_dias_uteis: Number(txt(f, 'dias_uteis') ?? 0), p_obs: txt(f, 'observacoes') });
   if (error) return { erro: mensagemErro(error) };
   revalidatePath('/dp/beneficios');
-  redirect(`/dp/beneficios?mes=${mes}`);
+  // Se o RPC devolve o ID da competência criada, usa ele; senão, cai no mês
+  const compId = typeof data === 'string' ? data : null;
+  redirect(compId ? `/dp/beneficios?comp=${compId}` : `/dp/beneficios?mes=${competencia.slice(0, 7)}`);
 }
 
 export async function salvarLinhaBeneficio(_: EstadoAcao, f: FormData): Promise<EstadoAcao> {
