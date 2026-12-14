@@ -67,10 +67,18 @@ function contarPlantoes(ini: Date, fim: Date, recessoIni: Date | null, recessoFi
   return Math.ceil(total / 2); // aprox. metade dos dias — plantões
 }
 
-/** Nº aproximado de meses no período (usado pra auxílio mensal fixo). Fração = dias/30. */
-function mesesNoPeriodo(ini: Date, fim: Date): number {
-  const dias = Math.floor((fim.getTime() - ini.getTime()) / 86400000) + 1;
-  return Math.round((dias / 30) * 100) / 100;
+/** Nº de MESES DISTINTOS (calendário) no período, excluindo meses cujo único overlap é durante o recesso. */
+function mesesNoPeriodo(ini: Date, fim: Date, recessoIni: Date | null, recessoFim: Date | null): number {
+  const mesesVisitados = new Set<string>();
+  const d = new Date(ini);
+  while (d <= fim) {
+    const dentroRecesso = recessoIni && recessoFim && d >= recessoIni && d <= recessoFim;
+    if (!dentroRecesso) {
+      mesesVisitados.add(`${d.getUTCFullYear()}-${d.getUTCMonth()}`);
+    }
+    d.setUTCDate(d.getUTCDate() + 1);
+  }
+  return mesesVisitados.size;
 }
 
 export default async function ProjecaoBeneficios({ searchParams }: { searchParams: Promise<{ ini?: string; fim?: string; recini?: string; recfim?: string; sabado?: string }> }) {
@@ -95,7 +103,7 @@ export default async function ProjecaoBeneficios({ searchParams }: { searchParam
   const dias = contarDiasUteis(ini, fim, recIni, recFim, contarSabado);
   const diasUteis = dias.uteis + dias.sabados;
   const plantoesVigia = contarPlantoes(ini, fim, recIni, recFim);
-  const meses = mesesNoPeriodo(ini, fim);
+  const meses = mesesNoPeriodo(ini, fim, recIni, recFim);
 
   // Dados da view v_funcionarios (sem as colunas novas de auxílio)
   const { data: funcs } = await supabase.from('v_funcionarios')
@@ -208,12 +216,12 @@ export default async function ProjecaoBeneficios({ searchParams }: { searchParam
         <div className="flex flex-wrap items-baseline gap-6">
           <div>
             <div className="text-4xl font-mono font-bold text-sinal-700">{reais(totGeral)}</div>
-            <div className="text-xs text-concreto-500">{lista.length} pessoa(s) · {diasUteis} úteis · {plantoesVigia} plantões vigia · {meses.toFixed(2)} mês(es)</div>
+            <div className="text-xs text-concreto-500">{lista.length} pessoa(s) · {diasUteis} úteis · {plantoesVigia} plantões vigia · {meses} mês(es)</div>
           </div>
           <div className="text-xs text-concreto-600 leading-relaxed">
             <div><b>Alimentação:</b> {reais(totAlimentacao)}</div>
             <div><b>Passagem:</b> {reais(totPassagem)} <span className="text-concreto-500">(só quem tem passagem cadastrada)</span></div>
-            {totAuxilio > 0 && <div><b>Auxílio fixo mensal:</b> {reais(totAuxilio)} <span className="text-concreto-500">(ex.: combustível do Samuel R$ 500/mês × {meses.toFixed(2)} mês)</span></div>}
+            {totAuxilio > 0 && <div><b>Auxílio fixo mensal:</b> {reais(totAuxilio)} <span className="text-concreto-500">(valor/mês × {meses} meses no período)</span></div>}
           </div>
         </div>
       </Cartao>
@@ -223,7 +231,7 @@ export default async function ProjecaoBeneficios({ searchParams }: { searchParam
         <ul className="list-disc pl-5 space-y-0.5">
           <li><b>Equipe do dia</b> (pedreiros, serventes, carpinteiros, almoxarife, admin): {diasUteis} dias úteis × R$ 22,82 (alimentação) + passagem × dias (quem tem cadastrada).</li>
           <li><b>Vigias (escala 12x36)</b>: {plantoesVigia} plantões no período (dia sim, dia não) × R$ 22,82 (alimentação) + passagem × plantões.</li>
-          <li><b>Auxílio mensal fixo</b> (ex.: Samuel R$ 500 combustível): valor cheio × {meses.toFixed(2)} meses do período.</li>
+          <li><b>Auxílio mensal fixo</b> (ex.: Samuel R$ 500 alimentação mensal): valor cheio × {meses} meses distintos do período.</li>
           <li>Recesso de {dataBr(recessoIni)} a {dataBr(recessoFim)} fora da conta — ninguém trabalha nesse período.</li>
           <li>Marcelo (Praça da Bandeira) e Laércio (Praça da Foice) não aparecem — não recebem benefícios.</li>
         </ul>
