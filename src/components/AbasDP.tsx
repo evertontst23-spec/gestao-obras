@@ -16,6 +16,7 @@ export async function AbasDP({ atual, mes, v2 = false }: { atual: string; mes?: 
     ['contra', 'Contracheques', `/dp/contracheques${q}`, ['admin', 'rh', 'financeiro']],
     ['fech', 'Fechamento mensal', `/dp/fechamento${q}`, ['admin', 'rh', 'financeiro']],
     ['rec', 'Pré-recesso', '/dp/pre-recesso', ['admin', 'rh', 'financeiro']],
+    ['proj', 'Projeção benefícios (Wellington)', '/dp/projecao-beneficios', ['admin', 'rh', 'financeiro']],
     ['pag', 'Pagamentos', '/dp/pagamentos', ['admin', 'rh', 'financeiro']],
     ['benef', 'Benefícios', '/dp/beneficios', ['admin', 'rh', 'financeiro']],
     ['he', 'Horas extras e faltas', `/dp/horas-extras${q}`, ['admin', 'rh', 'financeiro']],
