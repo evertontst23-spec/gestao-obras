@@ -105,51 +105,112 @@ export default async function ProjecaoBeneficios({ searchParams }: { searchParam
   const plantoesVigia = contarPlantoes(ini, fim, recIni, recFim);
   const meses = mesesNoPeriodo(ini, fim, recIni, recFim);
 
-  // Dados da view v_funcionarios (sem as colunas novas de auxílio)
-  const { data: funcs } = await supabase.from('v_funcionarios')
-    .select('id, nome, funcao_nome, vinculo, data_admissao, data_demissao, empregador_nome, obra_id, pix, cpf, passagens_dia, valor_passagem, ativo')
-    .eq('ativo', true)
-    .not('id', 'in', `(${EXCLUIR_IDS.join(',')})`)
-    .neq('funcao_nome', 'Taxa parceira')
-    .order('nome');
+  // FONTE DE VERDADE: última competência de benefícios (pega os valor_unitario por pessoa).
+  // Projeta esses valores para o período solicitado, multiplicando pelos dias úteis / plantões.
+  const { data: compBase } = await supabase.from('beneficio_competencias')
+    .select('id, competencia, dias_uteis, observacoes')
+    .order('competencia', { ascending: false }).limit(1);
+  const competenciaBase = compBase?.[0];
 
-  // Busca auxílio mensal fixo direto da tabela base (ainda não está na view)
-  const idsFunc = (funcs ?? []).map((f) => f.id);
-  const { data: auxilios } = idsFunc.length
-    ? await supabase.from('funcionarios').select('id, auxilio_mensal_fixo, auxilio_mensal_descricao').in('id', idsFunc)
+  const { data: linhasBase } = competenciaBase
+    ? await supabase.from('beneficio_linhas')
+        .select('funcionario_id, tipo, valor_unitario, observacao')
+        .eq('competencia_id', competenciaBase.id)
+    : { data: [] };
+
+  // Mapa: funcionario_id -> { alimentacao_dia, passagem_dia, eh_vigia_escala }
+  type ValorPessoa = { alim: number; pass: number; vigia: boolean };
+  const valoresPessoa = new Map<string, ValorPessoa>();
+  (linhasBase ?? []).forEach((l) => {
+    const atual = valoresPessoa.get(l.funcionario_id) ?? { alim: 0, pass: 0, vigia: false };
+    const obs = (l.observacao ?? '').toLowerCase();
+    const ehVigia = obs.includes('12x36') || obs.includes('plant');
+    if (l.tipo === 'alimentacao') atual.alim = Number(l.valor_unitario);
+    if (l.tipo === 'passagem') atual.pass = Number(l.valor_unitario);
+    if (ehVigia) atual.vigia = true;
+    valoresPessoa.set(l.funcionario_id, atual);
+  });
+
+  // Cadastros de funcionários pra enriquecer com nome, função, obra
+  const idsFunc = [...valoresPessoa.keys()];
+  const { data: funcs } = idsFunc.length
+    ? await supabase.from('v_funcionarios')
+        .select('id, nome, funcao_nome, vinculo, data_admissao, data_demissao, empregador_nome, obra_id, pix, cpf, ativo')
+        .in('id', idsFunc).eq('ativo', true)
+        .not('id', 'in', `(${EXCLUIR_IDS.join(',')})`)
+        .neq('funcao_nome', 'Taxa parceira')
+    : { data: [] };
+
+  // Auxílio mensal fixo (Samuel R$ 500 alimentação)
+  const idsAtivos = (funcs ?? []).map((f) => f.id);
+  const idsPaAux = [...new Set([...idsAtivos, ...idsFunc])];
+  const { data: auxilios } = idsPaAux.length
+    ? await supabase.from('funcionarios').select('id, nome, auxilio_mensal_fixo, auxilio_mensal_descricao, pix, cpf, obra_id').in('id', idsPaAux)
     : { data: [] };
   const auxMap = new Map((auxilios ?? []).map((a) => [a.id, { valor: Number(a.auxilio_mensal_fixo ?? 0), desc: a.auxilio_mensal_descricao as string | null }]));
 
-  const obraIds = [...new Set((funcs ?? []).map((f) => f.obra_id).filter(Boolean))] as string[];
-  const { data: obras } = obraIds.length
-    ? await supabase.from('obras').select('id, nome').in('id', obraIds)
+  // Pessoas que não aparecem na tanda mas tem auxílio fixo (ex.: Samuel)
+  const { data: outrosAux } = await supabase.from('funcionarios')
+    .select('id, nome, pix, cpf, obra_id, auxilio_mensal_fixo, auxilio_mensal_descricao, vinculo, funcao_id')
+    .gt('auxilio_mensal_fixo', 0).eq('ativo', true).not('id', 'in', `(${EXCLUIR_IDS.join(',')})`);
+  const outrosIds = (outrosAux ?? []).map((o) => o.id).filter((id) => !valoresPessoa.has(id));
+  const { data: outrosDados } = outrosIds.length
+    ? await supabase.from('v_funcionarios')
+        .select('id, nome, funcao_nome, vinculo, empregador_nome, obra_id, pix, cpf')
+        .in('id', outrosIds)
+    : { data: [] };
+
+  const todasObras = [...new Set([...(funcs ?? []).map((f) => f.obra_id), ...(outrosDados ?? []).map((f) => f.obra_id)].filter(Boolean))] as string[];
+  const { data: obras } = todasObras.length
+    ? await supabase.from('obras').select('id, nome').in('id', todasObras)
     : { data: [] };
   const obraNome = new Map((obras ?? []).map((o) => [o.id, o.nome]));
 
-  const lista: FuncProj[] = (funcs ?? [])
-    .filter((f) => !f.data_demissao || f.data_demissao >= dataIni)
-    .map((f) => {
-      const ehVigia = (f.funcao_nome ?? '').toLowerCase().includes('vigia');
-      const diasBenef = ehVigia ? plantoesVigia : diasUteis;
-      const alimentacao = Math.round(diasBenef * ALIMENTACAO_DIA * 100) / 100;
-      const passDia = Number(f.passagens_dia ?? 0);
-      const valorPass = Number(f.valor_passagem ?? 0);
-      const passagem = Math.round(diasBenef * passDia * valorPass * 100) / 100;
-      const aux = auxMap.get(f.id);
-      const auxValor = aux ? Math.round(aux.valor * meses * 100) / 100 : 0;
-      return {
-        id: f.id, nome: f.nome, funcao_nome: f.funcao_nome, vinculo: f.vinculo,
-        empregador_nome: f.empregador_nome,
-        obra_nome: f.obra_id ? obraNome.get(f.obra_id) ?? null : null,
-        pix: f.pix, cpf: f.cpf,
-        passagens_dia: f.passagens_dia, valor_passagem: f.valor_passagem,
-        auxilio_mensal_fixo: aux?.valor ?? 0,
-        auxilio_mensal_descricao: aux?.desc ?? null,
-        eh_vigia: ehVigia, dias_benef: diasBenef,
-        alimentacao, passagem, auxilio_fixo: auxValor,
-        total: alimentacao + passagem + auxValor,
-      };
+  // Monta lista final
+  const lista: FuncProj[] = [];
+
+  // 1. Pessoas da 2ª tanda — multiplica valor/dia pelos dias úteis OU plantões (vigias)
+  (funcs ?? []).forEach((f) => {
+    const v = valoresPessoa.get(f.id);
+    if (!v) return;
+    const ehVigia = v.vigia || (f.funcao_nome ?? '').toLowerCase().includes('vigia');
+    const diasBenef = ehVigia ? plantoesVigia : diasUteis;
+    const alimentacao = Math.round(diasBenef * v.alim * 100) / 100;
+    const passagem = Math.round(diasBenef * v.pass * 100) / 100;
+    const aux = auxMap.get(f.id);
+    const auxValor = aux ? Math.round(aux.valor * meses * 100) / 100 : 0;
+    lista.push({
+      id: f.id, nome: f.nome, funcao_nome: f.funcao_nome, vinculo: f.vinculo,
+      empregador_nome: f.empregador_nome,
+      obra_nome: f.obra_id ? obraNome.get(f.obra_id) ?? null : null,
+      pix: f.pix, cpf: f.cpf,
+      passagens_dia: null, valor_passagem: v.pass,
+      auxilio_mensal_fixo: aux?.valor ?? 0, auxilio_mensal_descricao: aux?.desc ?? null,
+      eh_vigia: ehVigia, dias_benef: diasBenef,
+      alimentacao, passagem, auxilio_fixo: auxValor,
+      total: alimentacao + passagem + auxValor,
     });
+  });
+
+  // 2. Pessoas com auxílio fixo que NÃO estão na tanda (ex.: Samuel)
+  (outrosDados ?? []).forEach((f) => {
+    const aux = auxMap.get(f.id);
+    if (!aux || aux.valor <= 0) return;
+    const auxValor = Math.round(aux.valor * meses * 100) / 100;
+    lista.push({
+      id: f.id, nome: f.nome, funcao_nome: f.funcao_nome, vinculo: f.vinculo,
+      empregador_nome: f.empregador_nome,
+      obra_nome: f.obra_id ? obraNome.get(f.obra_id) ?? null : null,
+      pix: f.pix, cpf: f.cpf,
+      passagens_dia: null, valor_passagem: 0,
+      auxilio_mensal_fixo: aux.valor, auxilio_mensal_descricao: aux.desc,
+      eh_vigia: false, dias_benef: 0,
+      alimentacao: 0, passagem: 0, auxilio_fixo: auxValor,
+      total: auxValor,
+    });
+  });
+
+  lista.sort((a, b) => a.nome.localeCompare(b.nome));
 
   const porObra = new Map<string, FuncProj[]>();
   lista.forEach((l) => {
@@ -177,7 +238,7 @@ export default async function ProjecaoBeneficios({ searchParams }: { searchParam
   return (
     <>
       <Cabecalho titulo="Projeção de benefícios — Wellington"
-        sub={`Previsão total de benefícios (alimentação + passagem + auxílios fixos) de ${dataBr(dataIni)} a ${dataBr(dataFim)}. ${diasUteis} dia(s) úteis p/ a equipe do dia · ${plantoesVigia} plantão(ões) p/ vigias 12x36. Recesso descontado: ${dataBr(recessoIni)} a ${dataBr(recessoFim)}.`}
+        sub={`Previsão total de ${dataBr(dataIni)} a ${dataBr(dataFim)} usando os valores/dia da última tanda de benefícios como base. ${diasUteis} dia(s) úteis equipe do dia · ${plantoesVigia} plantão(ões) vigias · recesso ${dataBr(recessoIni)} a ${dataBr(recessoFim)} descontado.`}
         acoes={<BotaoImprimir rotulo="Imprimir / PDF" />} />
       <AbasDP atual="proj" />
 
@@ -227,11 +288,12 @@ export default async function ProjecaoBeneficios({ searchParams }: { searchParam
       </Cartao>
 
       <div className="mb-3 rounded-md bg-concreto-50 px-3 py-2 text-xs text-concreto-700 space-y-1">
-        <p>ℹ <b>Regras aplicadas:</b></p>
+        <p>ℹ <b>Fonte de dados — usa a última competência de Benefícios como base de valor/dia por pessoa.</b></p>
         <ul className="list-disc pl-5 space-y-0.5">
-          <li><b>Equipe do dia</b> (pedreiros, serventes, carpinteiros, almoxarife, admin): {diasUteis} dias úteis × R$ 22,82 (alimentação) + passagem × dias (quem tem cadastrada).</li>
-          <li><b>Vigias (escala 12x36)</b>: {plantoesVigia} plantões no período (dia sim, dia não) × R$ 22,82 (alimentação) + passagem × plantões.</li>
-          <li><b>Auxílio mensal fixo</b> (ex.: Samuel R$ 500 alimentação mensal): valor cheio × {meses} meses distintos do período.</li>
+          {competenciaBase && <li>Base: competência <b>{dataBr(competenciaBase.competencia)}</b> ({competenciaBase.observacoes ?? `${competenciaBase.dias_uteis} dias úteis`}).</li>}
+          <li><b>Equipe do dia</b> (pedreiros, serventes, carpinteiros, almoxarife, admin): valor/dia da tanda × <b>{diasUteis} dias úteis</b> do período.</li>
+          <li><b>Vigias (escala 12x36)</b>: valor/dia da tanda × <b>{plantoesVigia} plantões</b> do período (dia sim, dia não).</li>
+          <li><b>Auxílio mensal fixo</b> (ex.: Samuel R$ 500 alimentação): valor cheio × <b>{meses} meses</b> distintos do período.</li>
           <li>Recesso de {dataBr(recessoIni)} a {dataBr(recessoFim)} fora da conta — ninguém trabalha nesse período.</li>
           <li>Marcelo (Praça da Bandeira) e Laércio (Praça da Foice) não aparecem — não recebem benefícios.</li>
         </ul>
