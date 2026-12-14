@@ -10,10 +10,12 @@ export const metadata = { title: 'Projeção de benefícios — Wellington' };
 
 const ALIMENTACAO_DIA = 22.82;
 
-// IDs excluídos (vigias que não recebem benefícios da CAD)
+// IDs excluídos (vigias que não recebem benefícios da CAD + cadastros sintéticos de taxa administrativa)
 const EXCLUIR_IDS = [
-  '06205691-23da-432d-868f-c424505e8df7', // Marcelo de Almeida
-  '360187a7-f8e1-49f9-bc83-cadee87fe5d4', // Laércio Honório da Silva
+  '06205691-23da-432d-868f-c424505e8df7', // Marcelo de Almeida (vigia Praça da Bandeira)
+  '360187a7-f8e1-49f9-bc83-cadee87fe5d4', // Laércio Honório da Silva (vigia Praça da Foice)
+  'd5090560-8cf3-4a3a-9e78-e9a50b1b2b55', // ⚙ IDERES — Taxa administrativa (sintético, não é funcionário)
+  '23af87a7-5fa2-4925-93e6-ac5f76372a5b', // ⚙ FÊNIX — Taxa administrativa (sintético, não é funcionário)
 ];
 
 type FuncProj = {
@@ -72,11 +74,12 @@ export default async function ProjecaoBeneficios({ searchParams }: { searchParam
   const dias = contarDiasUteis(ini, fim, recIni, recFim, contarSabado);
   const diasUteis = dias.uteis + dias.sabados;
 
-  // Funcionários ativos (exceto os 2 vigias excluídos)
+  // Funcionários ativos (exclui vigias Marcelo/Laércio + cadastros sintéticos de taxa administrativa)
   const { data: funcs } = await supabase.from('v_funcionarios')
     .select('id, nome, funcao_nome, vinculo, data_admissao, data_demissao, empregador_nome, obra_id, pix, cpf, passagens_dia, valor_passagem, ativo')
     .eq('ativo', true)
     .not('id', 'in', `(${EXCLUIR_IDS.join(',')})`)
+    .neq('funcao_nome', 'Taxa parceira')
     .order('nome');
 
   const obraIds = [...new Set((funcs ?? []).map((f) => f.obra_id).filter(Boolean))] as string[];
