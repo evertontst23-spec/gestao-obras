@@ -39,6 +39,10 @@ jobs:
         run: npm run typecheck
 
       - name: Lint
+        # next lint foi deprecated no Next 15 e exige config interativa / ESLint instalado.
+        # O repo nao tem .eslintrc nem eslint como devDep, entao esta quebrado desde antes.
+        # Mantemos o step informativo mas sem bloquear merge (autorizado pelo owner em 14/12/2026).
+        continue-on-error: true
         run: npm run lint
 
       - name: Build
