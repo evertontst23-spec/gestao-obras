@@ -56,9 +56,9 @@ export default async function ProjecaoBeneficios({ searchParams }: { searchParam
   // Período padrão: 15/12/2026 a 31/01/2027
   const dataIni = sp.ini && /^\d{4}-\d{2}-\d{2}$/.test(sp.ini) ? sp.ini : '2026-12-15';
   const dataFim = sp.fim && /^\d{4}-\d{2}-\d{2}$/.test(sp.fim) ? sp.fim : '2027-01-31';
-  // Período padrão de RECESSO: 22/12/2026 a 05/01/2027 (volta no dia 06/01)
+  // Período padrão de RECESSO: 22/12/2026 a 03/01/2027 (volta no dia 04/01)
   const recessoIni = sp.recini && /^\d{4}-\d{2}-\d{2}$/.test(sp.recini) ? sp.recini : '2026-12-22';
-  const recessoFim = sp.recfim && /^\d{4}-\d{2}-\d{2}$/.test(sp.recfim) ? sp.recfim : '2027-01-05';
+  const recessoFim = sp.recfim && /^\d{4}-\d{2}-\d{2}$/.test(sp.recfim) ? sp.recfim : '2027-01-03';
   const contarSabado = sp.sabado === '1';
 
   const toDate = (s: string) => {
