@@ -15,6 +15,7 @@ export async function GET(req: Request) {
   const mes = u.searchParams.get('mes') ?? '';
   const dataPg = u.searchParams.get('data') ?? '';
   const escopo = u.searchParams.get('escopo') ?? '';
+  const compId = u.searchParams.get('comp') ?? undefined;
   if (!/^\d{4}-\d{2}$/.test(mes) || !/^\d{4}-\d{2}-\d{2}$/.test(dataPg)) return NextResponse.json({ erro: 'mês ou data inválidos' }, { status: 400 });
   const supabase = await criarClienteServidor();
   const { data: claims } = await supabase.auth.getClaims();
@@ -24,7 +25,7 @@ export async function GET(req: Request) {
   if (!perfil?.ativo || !['admin', 'rh', 'financeiro'].includes(perfil.papel)) return NextResponse.json({ erro: 'sem permissão' }, { status: 403 });
 
   const foraFlashApenas = escopo !== 'todos'; // padrão: só os separados
-  const { recebedores } = await recebedoresBeneficios(supabase, mes, false, foraFlashApenas);
+  const { recebedores } = await recebedoresBeneficios(supabase, mes, false, foraFlashApenas, compId);
   const [a, m, d] = dataPg.split('-');
   const linhas = recebedores.filter((r) => r.chave).map((r) => ({
     nome: r.nome, chave: r.chave!, valor: r.valor, data: `${d}/${m}/${a}`,

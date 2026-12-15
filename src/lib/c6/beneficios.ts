@@ -9,8 +9,11 @@ const nomeMes = (m: string) => new Date(`${m}-01T12:00:00`).toLocaleDateString('
 
 /** Quem recebe os benefícios do mês: empresas que repassam (um Pix por empresa) e equipe própria (um Pix por pessoa). Só o que ainda não foi pago.
  *  Com `foraFlashApenas`, traz SÓ quem fica fora da planilha Flash (empregador sem CNPJ): terceirizados, parceiras e CAD-PJ. */
-export async function recebedoresBeneficios(supabase: SB, mes: string, incluirPagos = false, foraFlashApenas = false) {
-  const { data: comp } = await supabase.from('beneficio_competencias').select('id, competencia, status').eq('competencia', `${mes}-01`).maybeSingle();
+export async function recebedoresBeneficios(supabase: SB, mes: string, incluirPagos = false, foraFlashApenas = false, compId?: string) {
+  // Com compId usa exatamente essa tanda (um mês pode ter mais de uma). Sem ele, cai na tanda de dia 01 do mês (comportamento antigo).
+  const { data: comp } = compId
+    ? await supabase.from('beneficio_competencias').select('id, competencia, status').eq('id', compId).maybeSingle()
+    : await supabase.from('beneficio_competencias').select('id, competencia, status').eq('competencia', `${mes}-01`).maybeSingle();
   if (!comp) return { comp: null, recebedores: [] as Recebedor[], rotulo: nomeMes(mes) };
   const primeiroDiaComp = comp.competencia?.slice(0, 10) ?? '';
   const { data } = await supabase.from('beneficio_linhas')

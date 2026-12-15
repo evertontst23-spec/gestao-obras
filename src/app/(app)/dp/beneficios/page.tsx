@@ -55,7 +55,7 @@ export default async function Beneficios({ searchParams }: { searchParams: Promi
   const linhas = todas.filter((l) => !filtro || l.tipo === filtro);
   const editavel = pode && comp?.status === 'aberta';
   // C6 só pega os separados (quem fica fora da Flash). Os da CAD recebem pela Flash.
-  const { recebedores } = comp && podePagar ? await recebedoresBeneficios(supabase, mes, false, true) : { recebedores: [] };
+  const { recebedores } = comp && podePagar ? await recebedoresBeneficios(supabase, mes, false, true, comp.id) : { recebedores: [] };
   const comChave = recebedores.filter((r) => r.chave); const semChave = recebedores.filter((r) => !r.chave);
   const nomeObra = new Map((obras ?? []).map((o) => [o.id, o.nome]));
   const codObra = new Map((obras ?? []).map((o) => [o.id, o.codigo]));
@@ -194,6 +194,7 @@ export default async function Beneficios({ searchParams }: { searchParams: Promi
               <div className="flex flex-wrap items-end gap-3">
                 <form action="/dp/beneficios/c6" method="get" className="flex flex-wrap items-end gap-2">
                   <input type="hidden" name="mes" value={mes} />
+                  {comp && <input type="hidden" name="comp" value={comp.id} />}
                   <Campo rotulo="Data do pagamento"><input type="date" name="data" defaultValue={hojeISO()} min={hojeISO()} className="entrada" /></Campo>
                   <button disabled={!comChave.length} className="rounded-md bg-teal-700 px-4 py-2.5 font-semibold text-white disabled:opacity-50">
               <span className="inline-flex items-center gap-1.5"><Icone nome="baixar" />Baixar planilha do C6 ({comChave.length} Pix • {reais(comChave.reduce((t, r) => t + r.valor, 0))})</span></button>

@@ -196,7 +196,7 @@ export default async function BeneficiosFlash({ searchParams }: { searchParams: 
                   <Status pago={sepTudoPago} pendente={totSepPendente} dataPago={dataPagoSep} />
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  <a href={`/dp/beneficios/c6?mes=${mes}&data=${hojeISO()}&escopo=separados`} className="rounded-md bg-concreto-900 px-3 py-1.5 text-sm font-semibold text-white">⬇ Baixar planilha</a>
+                  <a href={`/dp/beneficios/c6?mes=${mes}&comp=${comp.id}&data=${hojeISO()}&escopo=separados`} className="rounded-md bg-concreto-900 px-3 py-1.5 text-sm font-semibold text-white">⬇ Baixar planilha</a>
                   {sepPendentesEmp.length + sepPendentesFunc.length > 0 ? (
                     <FormAcao acao={marcarExportadosPagos}>
                       <input type="hidden" name="linhas_emp" value={sepPendentesEmp.join(',')} />
