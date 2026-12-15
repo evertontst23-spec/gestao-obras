@@ -323,7 +323,7 @@ export default async function ProjecaoBeneficios({ searchParams }: { searchParam
           <li><b>Equipe do dia</b> (pedreiros, serventes, carpinteiros, almoxarife, admin): valor/dia da tanda × <b>{diasUteis} dias úteis</b> do período.</li>
           <li><b>Vigias (escala 12x36)</b>: valor/dia da tanda × <b>{plantoesVigia} plantões</b> do período (dia sim, dia não). <b>Vigias não têm recesso</b> — continuam cobrindo a obra.</li>
           <li><b>Auxílio mensal fixo</b> (ex.: Samuel R$ 500 alimentação): valor cheio × <b>{meses} meses</b> distintos do período.</li>
-          <li>Recesso de {dataBr(recessoIni)} a {dataBr(recessoFim)} fora da conta — ninguém trabalha nesse período.</li>
+          <li>Recesso de {dataBr(recessoIni)} a {dataBr(recessoFim)} fora da conta para a equipe do dia. <b>Vigias continuam cobrindo a obra normalmente</b>.</li>
           <li>Marcelo (Praça da Bandeira) e Laércio (Praça da Foice) não aparecem — não recebem benefícios.</li>
           <li><b>Praça da Bandeira e Praça da Foice entregues em 18/12</b>: a equipe dessas obras conta só de 15 a 18/12 (4 dias). <b>Carlos Vitor</b> continua normalmente.</li>
           <li><b>Rodrigo Francisco (carpinteiro) e Guilherme Vinicius (servente)</b>: contrato de experiência vencendo 20/12 não será renovado — desligamento 18/12 (sex). Conta só até 18/12.</li>
