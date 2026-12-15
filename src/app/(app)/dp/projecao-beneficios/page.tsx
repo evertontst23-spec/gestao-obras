@@ -18,6 +18,14 @@ const EXCLUIR_IDS = [
   '23af87a7-5fa2-4925-93e6-ac5f76372a5b', // ⚙ FÊNIX — Taxa administrativa (sintético)
 ];
 
+// Obras entregues: a equipe só recebe benefício até a data de entrega (inclusive).
+const OBRAS_ENTREGUES: Record<string, string> = {
+  '74a2a81a-a5db-44b8-b47a-2f4a54905b30': '2026-12-18', // Praça da Bandeira
+  '3fa516dc-3335-4f77-bada-63c11d8106dd': '2026-12-18', // Praça da Foice
+};
+// Quem continua trabalhando mesmo com a obra entregue
+const CONTINUAM_APOS_ENTREGA = ['5f6cd700-cbaf-40f6-a12b-0834251f8669']; // Carlos Vitor
+
 type FuncProj = {
   id: string;
   nome: string;
@@ -115,19 +123,24 @@ export default async function ProjecaoBeneficios({ searchParams }: { searchParam
 
   const { data: linhasBase } = competenciaBase
     ? await supabase.from('beneficio_linhas')
-        .select('funcionario_id, tipo, valor_unitario, observacao')
+        .select('funcionario_id, tipo, valor_unitario, qtd_dia, dias_retroativos, observacao')
         .eq('competencia_id', competenciaBase.id)
     : { data: [] };
 
   // Mapa: funcionario_id -> { alimentacao_dia, passagem_dia, eh_vigia_escala }
-  type ValorPessoa = { alim: number; pass: number; vigia: boolean };
+  type ValorPessoa = { alim: number; pass: number; vigia: boolean; extra: number; extraAlim: number };
   const valoresPessoa = new Map<string, ValorPessoa>();
   (linhasBase ?? []).forEach((l) => {
-    const atual = valoresPessoa.get(l.funcionario_id) ?? { alim: 0, pass: 0, vigia: false };
+    const atual = valoresPessoa.get(l.funcionario_id) ?? { alim: 0, pass: 0, vigia: false, extra: 0, extraAlim: 0 };
     const obs = (l.observacao ?? '').toLowerCase();
     const ehVigia = obs.includes('12x36') || obs.includes('plant');
-    if (l.tipo === 'alimentacao') atual.alim = Number(l.valor_unitario);
-    if (l.tipo === 'passagem') atual.pass = Number(l.valor_unitario);
+    const unit = Number(l.valor_unitario) * Number(l.qtd_dia ?? 1);
+    if (l.tipo === 'alimentacao') atual.alim = unit;
+    if (l.tipo === 'passagem') atual.pass = unit;
+    // Dias extras já lançados na tanda (ex.: sábado trabalhado, retroativos) — entram uma vez só
+    const ex = Math.round(Number(l.dias_retroativos ?? 0) * unit * 100) / 100;
+    if (l.tipo === 'alimentacao') atual.extraAlim += ex;
+    if (l.tipo === 'passagem') atual.extra += ex;
     if (ehVigia) atual.vigia = true;
     valoresPessoa.set(l.funcionario_id, atual);
   });
@@ -175,9 +188,14 @@ export default async function ProjecaoBeneficios({ searchParams }: { searchParam
     const v = valoresPessoa.get(f.id);
     if (!v) return;
     const ehVigia = v.vigia || (f.funcao_nome ?? '').toLowerCase().includes('vigia');
-    const diasBenef = ehVigia ? plantoesVigia : diasUteis;
-    const alimentacao = Math.round(diasBenef * v.alim * 100) / 100;
-    const passagem = Math.round(diasBenef * v.pass * 100) / 100;
+    // Obra entregue: conta só até a data de entrega (exceto quem continua)
+    const entrega = f.obra_id && !CONTINUAM_APOS_ENTREGA.includes(f.id) ? OBRAS_ENTREGUES[f.obra_id] : undefined;
+    const fimPessoa = entrega && toDate(entrega) < fim ? toDate(entrega) : fim;
+    const diasPessoa = fimPessoa === fim ? diasUteis : (() => { const x = contarDiasUteis(ini, fimPessoa, recIni, recFim, contarSabado); return x.uteis + x.sabados; })();
+    const plantoesPessoa = fimPessoa === fim ? plantoesVigia : contarPlantoes(ini, fimPessoa, recIni, recFim);
+    const diasBenef = ehVigia ? plantoesPessoa : diasPessoa;
+    const alimentacao = Math.round((diasBenef * v.alim + v.extraAlim) * 100) / 100;
+    const passagem = Math.round((diasBenef * v.pass + v.extra) * 100) / 100;
     const aux = auxMap.get(f.id);
     const auxValor = aux ? Math.round(aux.valor * meses * 100) / 100 : 0;
     lista.push({
@@ -297,6 +315,8 @@ export default async function ProjecaoBeneficios({ searchParams }: { searchParam
           <li><b>Auxílio mensal fixo</b> (ex.: Samuel R$ 500 alimentação): valor cheio × <b>{meses} meses</b> distintos do período.</li>
           <li>Recesso de {dataBr(recessoIni)} a {dataBr(recessoFim)} fora da conta — ninguém trabalha nesse período.</li>
           <li>Marcelo (Praça da Bandeira) e Laércio (Praça da Foice) não aparecem — não recebem benefícios.</li>
+          <li><b>Praça da Bandeira e Praça da Foice entregues em 18/12</b>: a equipe dessas obras conta só de 15 a 18/12 (4 dias). <b>Carlos Vitor</b> continua normalmente.</li>
+          <li>Dias extras já lançados na tanda (ex.: sábado 12/12 do Guilherme, retroativos) somam uma vez.</li>
         </ul>
       </div>
 
