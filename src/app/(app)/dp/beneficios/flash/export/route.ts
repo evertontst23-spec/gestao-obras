@@ -17,8 +17,10 @@ type L = { funcionario_id: string; tipo: string; valor_total: number;
 /** Exporta os benefícios da competência no modelo de pedido da Flash (CNPJ, Nome, CPF, Alimentação, Mobilidade). */
 export async function GET(req: Request) {
   const u = new URL(req.url);
+  const compId = u.searchParams.get('comp') ?? '';
   const mes = u.searchParams.get('mes') ?? '';
-  if (!/^\d{4}-\d{2}$/.test(mes)) return NextResponse.json({ erro: 'mês inválido' }, { status: 400 });
+  // Aceita ?comp=<uuid> (preferido) OU ?mes=yyyy-mm (compat)
+  if (!compId && !/^\d{4}-\d{2}$/.test(mes)) return NextResponse.json({ erro: 'informe ?comp=<id> ou ?mes=yyyy-mm' }, { status: 400 });
 
   const supabase = await criarClienteServidor();
   const { data: claims } = await supabase.auth.getClaims();
@@ -27,7 +29,17 @@ export async function GET(req: Request) {
   const { data: perfil } = await supabase.from('perfis').select('papel, ativo').eq('id', uid).single();
   if (!perfil?.ativo || !['admin', 'rh', 'financeiro'].includes(perfil.papel)) return NextResponse.json({ erro: 'sem permissão' }, { status: 403 });
 
-  const { data: comp } = await supabase.from('beneficio_competencias').select('id, competencia').gte('competencia', `${mes}-01`).lt('competencia', `${mes}-31`).maybeSingle();
+  // Busca a competência: por id direto, ou pelo mês. Se o mês tiver mais de uma tanda, pega a MAIS RECENTE (que é a que normalmente se está fechando).
+  let comp: { id: string; competencia: string | null } | null = null;
+  if (compId) {
+    const { data } = await supabase.from('beneficio_competencias').select('id, competencia').eq('id', compId).maybeSingle();
+    comp = data;
+  } else {
+    const { data } = await supabase.from('beneficio_competencias').select('id, competencia')
+      .gte('competencia', `${mes}-01`).lt('competencia', `${mes}-31`)
+      .order('competencia', { ascending: false }).limit(1);
+    comp = (data ?? [])[0] ?? null;
+  }
   if (!comp) return NextResponse.json({ erro: 'competência não encontrada' }, { status: 404 });
   const primeiroDiaComp = comp.competencia?.slice(0, 10) ?? '';
 

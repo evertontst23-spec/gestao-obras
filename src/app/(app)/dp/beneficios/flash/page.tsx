@@ -156,7 +156,7 @@ export default async function BeneficiosFlash({ searchParams }: { searchParams: 
                   {!editavel && <Selo cor="bg-concreto-100 text-concreto-600">{comp.status === 'fechada' ? 'Fechada' : 'Leitura'}</Selo>}
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  <a href={`/dp/beneficios/flash/export?mes=${mes}`} className="rounded-md bg-concreto-900 px-3 py-1.5 text-sm font-semibold text-white">⬇ Baixar planilha</a>
+                  <a href={`/dp/beneficios/flash/export?comp=${comp.id}`} className="rounded-md bg-concreto-900 px-3 py-1.5 text-sm font-semibold text-white">⬇ Baixar planilha</a>
                   {cadLinhasPendentes.length > 0 ? (
                     <FormAcao acao={marcarPagoBeneficio}>
                       <input type="hidden" name="linhas" value={cadLinhasPendentes.join(',')} />
