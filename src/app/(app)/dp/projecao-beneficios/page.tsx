@@ -117,7 +117,8 @@ export default async function ProjecaoBeneficios({ searchParams }: { searchParam
   const recFim = recessoFim ? toDate(recessoFim) : null;
   const dias = contarDiasUteis(ini, fim, recIni, recFim, contarSabado);
   const diasUteis = dias.uteis + dias.sabados;
-  const plantoesVigia = contarPlantoes(ini, fim, recIni, recFim);
+  // Vigias NÃO têm recesso — continuam cobrindo a obra todos os dias
+  const plantoesVigia = contarPlantoes(ini, fim, null, null);
   const meses = mesesNoPeriodo(ini, fim, recIni, recFim);
 
   // FONTE DE VERDADE: última competência de benefícios (pega os valor_unitario por pessoa).
@@ -201,7 +202,7 @@ export default async function ProjecaoBeneficios({ searchParams }: { searchParam
     const dataLimite = desligamento ?? entrega;
     const fimPessoa = dataLimite && toDate(dataLimite) < fim ? toDate(dataLimite) : fim;
     const diasPessoa = fimPessoa === fim ? diasUteis : (() => { const x = contarDiasUteis(ini, fimPessoa, recIni, recFim, contarSabado); return x.uteis + x.sabados; })();
-    const plantoesPessoa = fimPessoa === fim ? plantoesVigia : contarPlantoes(ini, fimPessoa, recIni, recFim);
+    const plantoesPessoa = fimPessoa === fim ? plantoesVigia : contarPlantoes(ini, fimPessoa, null, null);
     const diasBenef = ehVigia ? plantoesPessoa : diasPessoa;
     const alimentacao = Math.round((diasBenef * v.alim + v.extraAlim) * 100) / 100;
     const passagem = Math.round((diasBenef * v.pass + v.extra) * 100) / 100;
@@ -320,7 +321,7 @@ export default async function ProjecaoBeneficios({ searchParams }: { searchParam
         <ul className="list-disc pl-5 space-y-0.5">
           {competenciaBase && <li>Base: competência <b>{dataBr(competenciaBase.competencia)}</b> ({competenciaBase.observacoes ?? `${competenciaBase.dias_uteis} dias úteis`}).</li>}
           <li><b>Equipe do dia</b> (pedreiros, serventes, carpinteiros, almoxarife, admin): valor/dia da tanda × <b>{diasUteis} dias úteis</b> do período.</li>
-          <li><b>Vigias (escala 12x36)</b>: valor/dia da tanda × <b>{plantoesVigia} plantões</b> do período (dia sim, dia não).</li>
+          <li><b>Vigias (escala 12x36)</b>: valor/dia da tanda × <b>{plantoesVigia} plantões</b> do período (dia sim, dia não). <b>Vigias não têm recesso</b> — continuam cobrindo a obra.</li>
           <li><b>Auxílio mensal fixo</b> (ex.: Samuel R$ 500 alimentação): valor cheio × <b>{meses} meses</b> distintos do período.</li>
           <li>Recesso de {dataBr(recessoIni)} a {dataBr(recessoFim)} fora da conta — ninguém trabalha nesse período.</li>
           <li>Marcelo (Praça da Bandeira) e Laércio (Praça da Foice) não aparecem — não recebem benefícios.</li>
