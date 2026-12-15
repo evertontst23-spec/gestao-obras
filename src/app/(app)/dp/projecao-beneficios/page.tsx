@@ -88,7 +88,8 @@ export default async function ProjecaoBeneficios({ searchParams }: { searchParam
   // Período padrão: 15/12/2026 a 31/01/2027. Recesso padrão: 22/12 a 03/01 (volta 04/01)
   const dataIni = sp.ini && /^\d{4}-\d{2}-\d{2}$/.test(sp.ini) ? sp.ini : '2026-12-15';
   const dataFim = sp.fim && /^\d{4}-\d{2}-\d{2}$/.test(sp.fim) ? sp.fim : '2027-01-31';
-  const recessoIni = sp.recini && /^\d{4}-\d{2}-\d{2}$/.test(sp.recini) ? sp.recini : '2026-12-22';
+  // Recesso COMEÇA dia 23/12 (o 22/12 ainda é dia útil) e VOLTA dia 04/01 (03/01 é domingo)
+  const recessoIni = sp.recini && /^\d{4}-\d{2}-\d{2}$/.test(sp.recini) ? sp.recini : '2026-12-23';
   const recessoFim = sp.recfim && /^\d{4}-\d{2}-\d{2}$/.test(sp.recfim) ? sp.recfim : '2027-01-03';
   const contarSabado = sp.sabado === '1';
 
