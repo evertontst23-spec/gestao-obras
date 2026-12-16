@@ -47,7 +47,7 @@ export default async function DecimoSegundaParcela({ searchParams }: { searchPar
           <div className="flex flex-wrap items-end justify-between gap-6">
             <div>
               <div className="font-mono text-4xl font-bold text-sinal-700">{reais(tot(confirmadas, 'segunda'))}</div>
-              <div className="text-xs text-concreto-500">{confirmadas.length} pessoa(s) da CAD · 13º do ano {reais(tot(confirmadas, 'total'))} − 1ª parcela paga {reais(tot(confirmadas, 'pago1'))}</div>
+              <div className="text-xs text-concreto-500">{confirmadas.length} pessoa(s) · 13º do ano {reais(tot(confirmadas, 'total'))} − 1ª parcela paga {reais(tot(confirmadas, 'pago1'))}</div>
               {aguardando.length > 0 && <div className="mt-1 text-xs text-atencao-800">+ {aguardando.length} de A2/Mundial aguardando valor da empresa (estimativa {reais(tot(aguardando, 'segunda'))}, fora da planilha C6)</div>}
             </div>
             <form className="nao-imprimir flex flex-wrap items-end gap-2" action="/dp/decimo-terceiro/c6" method="get">
@@ -64,7 +64,7 @@ export default async function DecimoSegundaParcela({ searchParams }: { searchPar
         <div className="mb-4 space-y-1 rounded-md bg-concreto-50 px-3 py-2 text-xs text-concreto-700">
           <p>ℹ <b>Quem entra:</b> só quem recebeu a 1ª parcela em 20/11. Quem foi retirado daquele pagamento (desligados, IDERES, FÊNIX, Samuel) não entra.</p>
           <p>ℹ <b>Fora desta parcela:</b> {Object.values(FORA_DA_2A).join(' · ')}.</p>
-          <p>ℹ <b>A2 e Mundial:</b> a 1ª parcela veio com valor informado pela empresa. A 2ª foi estimada pelo mesmo valor por avo + dezembro — <b>confirmar com a empresa antes de pagar</b>.</p>
+          <p>ℹ <b>A2 e Mundial:</b> a 1ª parcela veio com valor informado pela empresa. A 2ª foi estimada pelo mesmo valor por avo + dezembro e já entra na planilha C6 — se a empresa informar outro valor, ajustar.</p>
           <p>ℹ <b>INSS:</b> pela lei, a 2ª parcela do CLT tem desconto de INSS. Como a 1ª foi paga sem desconto, aqui também está sem — se a contabilidade descontar, ajusta no contracheque.</p>
         </div>
 

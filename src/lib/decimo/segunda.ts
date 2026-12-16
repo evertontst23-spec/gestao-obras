@@ -81,7 +81,7 @@ export async function calcularSegundaParcela(supabase: SB): Promise<Linha2a[]> {
         base = r2(porAvo * 12);
         total = r2(porAvo * avos);
         regra = `Valor informado pela ${f.empregador_nome}: ${n}/12 na 1ª → ${avos}/12 no ano (R$ ${br(porAvo)} por avo)`;
-        alerta = `Estimativa — na 1ª parcela o valor foi informado pela ${f.empregador_nome}; pedir o valor da 2ª à empresa (fica fora da planilha C6 até confirmar)`;
+        alerta = `Estimado pelo valor que a ${f.empregador_nome} informou na 1ª parcela — se a empresa mandar o valor da 2ª, ajustar`;
       } else {
         total = r2((base / 12) * avos);
         regra = `R$ ${br(base)} ÷ 12 × ${avos} avos`;
@@ -105,7 +105,7 @@ export async function calcularSegundaParcela(supabase: SB): Promise<Linha2a[]> {
     linhas.push({
       id: f.id, nome: f.nome, funcao: f.funcao_nome, vinculo: f.vinculo, empresa: f.empregador_nome, pix: f.pix ?? null,
       admissao: f.data_admissao, demissao: f.data_demissao,
-      base, avos, total, pago1, segunda: Math.max(0, r2(total - pago1)), regra, alerta, aguardaEmpresa: parceira,
+      base, avos, total, pago1, segunda: Math.max(0, r2(total - pago1)), regra, alerta, aguardaEmpresa: false,
     });
   }
   return linhas.sort((a, b) => (a.empresa ?? '').localeCompare(b.empresa ?? '') || a.nome.localeCompare(b.nome));
