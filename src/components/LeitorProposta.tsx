@@ -61,9 +61,10 @@ export function LeitorProposta({ cotacao, itens, fornecedores }: { cotacao: stri
             <select name="fornecedor_id" required defaultValue={lido.fornecedor_id ?? ''} className="entrada mt-1"><option value="">Selecionar…</option>
               {fornecedores.map((f) => <option key={f.id} value={f.id}>{f.nome}</option>)}</select>
             {!lido.fornecedor_id && <Link href="/cadastros/fornecedores" target="_blank" className="link text-xs font-normal">+ cadastrar fornecedor (abre em outra aba; depois volte e escolha)</Link>}</label>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
             <label className="block text-sm font-semibold">Prazo (dias)<input name="prazo" required inputMode="numeric" defaultValue={lido.prazo_entrega_dias ?? ''} className="entrada mt-1" /></label>
             <label className="block text-sm font-semibold">Frete (R$)<input name="frete" inputMode="decimal" defaultValue={br(lido.frete ?? 0)} className="entrada mt-1" /></label>
+            <label className="block text-sm font-semibold">Desconto (R$)<input name="desconto" inputMode="decimal" defaultValue={br(lido.desconto ?? 0)} className="entrada mt-1" /></label>
             <label className="block text-sm font-semibold">Forma de pagamento *
               <select name="forma" required defaultValue={lido.forma_pagamento ?? ''} className="entrada mt-1"><option value="">Escolher…</option>
                 {Object.entries(FORMA_PAGAMENTO).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>

@@ -72,7 +72,7 @@ export default async function Notas({ searchParams }: { searchParams: Promise<F>
                     <div className="text-xs text-concreto-500">{n.categoria_nome}{n.documento_numero && ` • NF ${n.documento_numero}`} • {n.pago ? `pago${n.forma_pagamento ? ` (${n.forma_pagamento})` : ''}` : `vence ${data(n.vencimento)}`}{n.criado_por_nome && ` • por ${n.criado_por_nome}`}
                       {n.status === 'cancelada' && <> • <Selo cor="bg-concreto-100 text-concreto-600">cancelada</Selo> {n.motivo_cancelamento}</>}</div></td>
                   <td className="whitespace-nowrap text-xs">{n.obra_codigo ?? 'Administração'}</td>
-                  <td className="whitespace-nowrap text-right font-mono font-semibold">{reais(n.valor)}</td>
+                  <td className="whitespace-nowrap text-right font-mono font-semibold">{reais(n.valor)}{Number(n.desconto ?? 0) > 0 && <div className="text-[11px] font-normal text-ok-700">desc. R$ {Number(n.desconto).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</div>}</td>
                   <td className="whitespace-nowrap text-xs">
                     {fin && n.lancamento_id && <Link className="link mr-2" href={`/financeiro/lancamentos/${n.lancamento_id}`}>{n.caminho ? '📎 ' : ''}lançamento</Link>}
                     {n.status === 'ativa' && <details className="inline-block"><summary className="cursor-pointer text-atraso-700">cancelar</summary>
