@@ -119,6 +119,7 @@ export default async function DetalheOC({ params }: { params: Promise<{ id: stri
                   </tr>);
               })}
                 <tr><td colSpan={3} className="text-right">Frete</td><td className="text-right font-mono">{reais(o.frete)}</td><td></td></tr>
+                {Number(o.desconto ?? 0) > 0 && <tr><td colSpan={3} className="text-right text-ok-700">Desconto</td><td className="text-right font-mono text-ok-700">−{reais(o.desconto)}</td><td></td></tr>}
                 <tr className="font-bold"><td colSpan={3} className="text-right">TOTAL DA OC</td><td className="text-right font-mono text-lg">{reais(o.valor_total)}</td><td></td></tr>
               </tbody>
             </table></div>

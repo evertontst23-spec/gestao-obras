@@ -72,6 +72,7 @@ export default async function DetalheCotacao({ params }: { params: Promise<{ id:
                     return <td key={p.id} className={`whitespace-nowrap text-right font-mono ${melhor ? 'font-bold text-ok-700' : ''}`}>{v === undefined ? '—' : <>{reais(v)}<div className="text-[11px] text-concreto-500">{reais(v * Number(i.quantidade))}</div></>}</td>; })}
                 </tr>))}
               {ps.length > 0 && <tr className="bg-concreto-50"><td colSpan={2} className="font-semibold">Frete</td>{ps.map((p) => <td key={p.id} className="text-right font-mono">{reais(p.frete)}</td>)}</tr>}
+              {ps.length > 0 && ps.some((p) => Number(p.desconto) > 0) && <tr className="bg-concreto-50"><td colSpan={2} className="font-semibold text-ok-700">Desconto</td>{ps.map((p) => <td key={p.id} className="text-right font-mono text-ok-700">{Number(p.desconto) > 0 ? `−${reais(p.desconto)}` : '—'}</td>)}</tr>}
               {ps.length > 0 && <tr className="bg-concreto-50 font-bold"><td colSpan={2}>TOTAL</td>{ps.map((p) => <td key={p.id} className={`text-right font-mono ${Number(p.valor_total) === Number(c.menor_valor) ? 'text-ok-700' : ''}`}>{reais(p.valor_total)}</td>)}</tr>}
             </tbody>
           </table>
@@ -103,9 +104,10 @@ export default async function DetalheCotacao({ params }: { params: Promise<{ id:
               <input type="hidden" name="cotacao_id" value={id} />
               <Campo rotulo="Fornecedor"><select name="fornecedor_id" required className="entrada"><option value="">Selecionar…</option>
                 {forns?.map((f) => <option key={f.id} value={f.id}>{f.nome}{f.categoria ? ` — ${f.categoria}` : ''}</option>)}</select></Campo>
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
                 <Campo rotulo="Prazo (dias)"><input name="prazo" required inputMode="numeric" className="entrada" /></Campo>
                 <Campo rotulo="Frete (R$)"><input name="frete" inputMode="decimal" defaultValue="0" className="entrada" /></Campo>
+                <Campo rotulo="Desconto (R$)"><input name="desconto" inputMode="decimal" defaultValue="0" className="entrada" /></Campo>
                 <Campo rotulo="Forma de pagamento *"><SelForma /></Campo>
                 <Campo rotulo="Condição / parcelas"><input name="condicao" className="entrada" placeholder="à vista, 28 dias, 3x" /></Campo>
               </div>
@@ -129,9 +131,10 @@ export default async function DetalheCotacao({ params }: { params: Promise<{ id:
                 <div className="space-y-3 border-t border-concreto-100 p-3">
                   <FormAcao acao={salvarProposta} className="space-y-2">
                     <input type="hidden" name="cotacao_id" value={id} /><input type="hidden" name="fornecedor_id" value={p.fornecedor_id} />
-                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
                       <Campo rotulo="Prazo (dias)"><input name="prazo" required inputMode="numeric" defaultValue={p.prazo_entrega_dias} className="entrada" /></Campo>
                       <Campo rotulo="Frete (R$)"><input name="frete" inputMode="decimal" defaultValue={Number(p.frete).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} className="entrada" /></Campo>
+                      <Campo rotulo="Desconto (R$)"><input name="desconto" inputMode="decimal" defaultValue={Number(p.desconto ?? 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} className="entrada" /></Campo>
                       <Campo rotulo="Forma de pagamento *"><SelForma v={p.forma_pagamento} /></Campo>
                       <Campo rotulo="Condição / parcelas"><input name="condicao" defaultValue={p.condicao_pagamento ?? ''} className="entrada" /></Campo>
                     </div>

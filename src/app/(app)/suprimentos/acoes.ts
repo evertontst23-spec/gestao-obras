@@ -45,7 +45,7 @@ export async function salvarProposta(_: EstadoAcao, f: FormData): Promise<Estado
   if (!forma) return { erro: 'Escolha a forma de pagamento (PIX, boleto, cartão de crédito ou dinheiro).' };
   const { data: prop, error } = await supabase.rpc('cotacao_proposta_salvar', {
     p_cotacao: cot, p_fornecedor: txt(f, 'fornecedor_id'), p_prazo: numero(f, 'prazo'), p_condicao: txt(f, 'condicao'),
-    p_frete: dinheiro(f, 'frete') ?? 0, p_precos: precos, p_obs: txt(f, 'observacoes'),
+    p_frete: dinheiro(f, 'frete') ?? 0, p_desconto: dinheiro(f, 'desconto') ?? 0, p_precos: precos, p_obs: txt(f, 'observacoes'),
   });
   if (error) return { erro: mensagemErro(error) };
   const { error: e2 } = await supabase.rpc('cotacao_proposta_complementar', { p_proposta: prop, p_forma: forma, p_anexo: txt(f, 'anexo') });
@@ -233,7 +233,7 @@ export async function tirarItensCotacao(_: EstadoAcao, f: FormData): Promise<Est
 export type LeituraProposta = {
   erro?: string;
   fornecedor_nome?: string | null; fornecedor_documento?: string | null; fornecedor_id?: string | null;
-  prazo_entrega_dias?: number | null; frete?: number | null; forma_pagamento?: string | null; condicao?: string | null;
+  prazo_entrega_dias?: number | null; frete?: number | null; desconto?: number | null; forma_pagamento?: string | null; condicao?: string | null;
   observacoes?: string | null; precos?: Record<string, number | null>; avisos?: string[];
 };
 
@@ -275,6 +275,7 @@ export async function lerPropostaArquivo(cotacao: string, caminho: string, mime:
     input_schema: { type: 'object', properties: {
       fornecedor_nome: { type: ['string', 'null'] }, fornecedor_documento: { type: ['string', 'null'], description: 'CNPJ ou CPF' },
       prazo_entrega_dias: { type: ['number', 'null'] }, frete: { type: ['number', 'null'], description: 'valor do frete em reais; 0 se grátis' },
+      desconto: { type: ['number', 'null'], description: 'desconto concedido no total (R$); 0 ou null se não houver' },
       forma_pagamento: { type: ['string', 'null'], enum: ['pix', 'boleto', 'cartao_credito', 'dinheiro', null] },
       condicao: { type: ['string', 'null'], description: 'ex.: à vista, 28 dias, 3x' },
       observacoes: { type: ['string', 'null'], description: 'validade da proposta e outras condições importantes' },
@@ -314,7 +315,9 @@ export async function lerPropostaArquivo(cotacao: string, caminho: string, mime:
   return {
     fornecedor_nome: (dados.fornecedor_nome as string) ?? null, fornecedor_documento: (dados.fornecedor_documento as string) ?? null,
     fornecedor_id: achado?.id ?? null, prazo_entrega_dias: typeof dados.prazo_entrega_dias === 'number' ? Math.round(dados.prazo_entrega_dias) : null,
-    frete: typeof dados.frete === 'number' ? dados.frete : null, forma_pagamento: forma, condicao: (dados.condicao as string) ?? null,
+    frete: typeof dados.frete === 'number' ? dados.frete : null,
+    desconto: typeof dados.desconto === 'number' ? dados.desconto : null,
+    forma_pagamento: forma, condicao: (dados.condicao as string) ?? null,
     observacoes: (dados.observacoes as string) ?? null, precos, avisos: (dados.avisos as string[]) ?? [],
   };
 }
