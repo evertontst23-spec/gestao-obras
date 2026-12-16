@@ -1,0 +1,106 @@
+import 'server-only';
+
+type SB = { from: (t: string) => any }; // eslint-disable-line @typescript-eslint/no-explicit-any
+
+/** Lote pago da 1ª parcela do 13º/2026 (20/11/2026) — base da 2ª parcela. */
+export const LOTE_1A_PARCELA = '0768c435-ba5f-465e-b6b4-233c906090f9';
+export const ANO = 2026;
+
+export type Linha2a = {
+  id: string; nome: string; funcao: string | null; vinculo: string; empresa: string | null; pix: string | null;
+  admissao: string | null; demissao: string | null;
+  base: number;            // salário (ou valor por avo × 12 nas parceiras)
+  avos: number;            // avos do ano inteiro (até 31/12 ou desligamento)
+  total: number;           // 13º do ano
+  pago1: number;           // 1ª parcela já paga
+  segunda: number;         // total − 1ª
+  regra: string;           // explicação em uma linha
+  aguardaEmpresa: boolean; // A2/Mundial: valor vem da empresa — fora da planilha C6 até confirmar
+  alerta: string | null;   // algo a conferir
+};
+
+const r2 = (v: number) => Math.round(v * 100) / 100;
+const br = (v: number) => v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const dataBr = (d: string) => d.split('-').reverse().join('/');
+
+/** Meses de `ano` com 15 ou mais dias de contrato (mesma regra da 1ª parcela). */
+export function avosNoAno(admissao: string | null, demissao: string | null, ano = ANO) {
+  const ini = admissao && admissao > `${ano}-01-01` ? admissao : `${ano}-01-01`;
+  const fim = demissao && demissao < `${ano}-12-31` ? demissao : `${ano}-12-31`;
+  let avos = 0;
+  for (let m = 1; m <= 12; m++) {
+    const mm = String(m).padStart(2, '0');
+    const ultimo = new Date(Date.UTC(ano, m, 0)).getUTCDate();
+    const a = ini > `${ano}-${mm}-01` ? ini : `${ano}-${mm}-01`;
+    const b = fim < `${ano}-${mm}-${ultimo}` ? fim : `${ano}-${mm}-${ultimo}`;
+    if (a > b) continue;
+    const dias = (Date.parse(b) - Date.parse(a)) / 86400000 + 1;
+    if (dias >= 15) avos++;
+  }
+  return avos;
+}
+
+/** 2ª parcela = 13º do ano (salário ÷ 12 × avos até 31/12) − 1ª parcela paga. Só quem recebeu a 1ª parcela. */
+export async function calcularSegundaParcela(supabase: SB): Promise<Linha2a[]> {
+  const { data: itens } = await supabase.from('pagamento_itens')
+    .select('funcionario_id, valor, descricao, removido')
+    .eq('pagamento_id', LOTE_1A_PARCELA);
+  const pagos = ((itens ?? []) as { funcionario_id: string; valor: number; descricao: string | null; removido: boolean | null }[])
+    .filter((i) => !i.removido && Number(i.valor) > 0);
+  if (!pagos.length) return [];
+
+  const ids = [...new Set(pagos.map((p) => p.funcionario_id))];
+  const { data: funcs } = await supabase.from('v_funcionarios')
+    .select('id, nome, funcao_nome, vinculo, empregador_nome, salario_efetivo, data_admissao, data_demissao, pix')
+    .in('id', ids);
+  const fMap = new Map(((funcs ?? []) as Record<string, any>[]).map((f) => [f.id, f])); // eslint-disable-line @typescript-eslint/no-explicit-any
+
+  const linhas: Linha2a[] = [];
+  for (const p of pagos) {
+    const f = fMap.get(p.funcionario_id);
+    if (!f) continue;
+    const pago1 = Number(p.valor);
+    const desc = p.descricao ?? '';
+    const parceira = f.vinculo === 'clt_parceira';
+    let base = Number(f.salario_efetivo ?? 0);
+    let avos = avosNoAno(f.data_admissao, f.data_demissao);
+    let total: number; let regra: string; let alerta: string | null = null;
+
+    if (parceira) {
+      // A2 / Mundial: a 1ª parcela veio informada pela empresa ("N/12 avos"). Valor por avo = 1ª × 2 ÷ N; soma dezembro.
+      const n = Number(desc.match(/(\d+)\/12 avos/)?.[1] ?? 0);
+      if (n > 0) {
+        const porAvo = (pago1 * 2) / n;
+        avos = Math.min(12, n + 1);
+        base = r2(porAvo * 12);
+        total = r2(porAvo * avos);
+        regra = `Valor informado pela ${f.empregador_nome}: ${n}/12 na 1ª → ${avos}/12 no ano (R$ ${br(porAvo)} por avo)`;
+        alerta = `Estimativa — na 1ª parcela o valor foi informado pela ${f.empregador_nome}; pedir o valor da 2ª à empresa (fica fora da planilha C6 até confirmar)`;
+      } else {
+        total = r2((base / 12) * avos);
+        regra = `R$ ${br(base)} ÷ 12 × ${avos} avos`;
+        alerta = `Sem avos na 1ª parcela — confirmar com a ${f.empregador_nome}`;
+      }
+    } else {
+      total = r2((base / 12) * avos);
+      regra = `R$ ${br(base)} ÷ 12 × ${avos} avos (admissão ${f.data_admissao ? dataBr(f.data_admissao) : '—'})`;
+      // A 1ª parcela usou outra base salarial? (ex.: salário errado na época) — a 2ª corrige
+      const base1 = desc.match(/R\$ ([\d.]+,\d{2}) ÷ 12/)?.[1];
+      if (base1) {
+        const b1 = Number(base1.replace(/\./g, '').replace(',', '.'));
+        if (Math.abs(b1 - base) > 0.01) alerta = `1ª parcela usou salário de R$ ${br(b1)}; a 2ª acerta pela base atual de R$ ${br(base)}`;
+      }
+      const avos1 = Number(desc.match(/× (\d+) avos/)?.[1] ?? 0);
+      const avosAteNov = avosNoAno(f.data_admissao, f.data_demissao && f.data_demissao < `${ANO}-11-30` ? f.data_demissao : `${ANO}-11-30`);
+      if (!alerta && avos1 && avos1 !== avosAteNov) alerta = `1ª parcela contou ${avos1} avo(s) até nov; pela regra dos 15 dias eram ${avosAteNov} — a 2ª acerta a diferença`;
+    }
+    if (f.data_demissao) alerta = [alerta, `Desligamento em ${dataBr(f.data_demissao)} — conferir se o 13º não entra também na rescisão`].filter(Boolean).join(' · ');
+
+    linhas.push({
+      id: f.id, nome: f.nome, funcao: f.funcao_nome, vinculo: f.vinculo, empresa: f.empregador_nome, pix: f.pix ?? null,
+      admissao: f.data_admissao, demissao: f.data_demissao,
+      base, avos, total, pago1, segunda: Math.max(0, r2(total - pago1)), regra, alerta, aguardaEmpresa: parceira,
+    });
+  }
+  return linhas.sort((a, b) => (a.empresa ?? '').localeCompare(b.empresa ?? '') || a.nome.localeCompare(b.nome));
+}
