@@ -5,7 +5,7 @@ import { AbasDP } from '@/components/AbasDP';
 import { reais } from '@/lib/dominio';
 import { BotaoImprimir } from '@/components/BotaoImprimir';
 import { BaixarCSV } from '@/components/BaixarCSV';
-import { calcularSegundaParcela, ANO } from '@/lib/decimo/segunda';
+import { calcularSegundaParcela, ANO, FORA_DA_2A } from '@/lib/decimo/segunda';
 
 export const metadata = { title: '13º salário — 2ª parcela' };
 
@@ -63,6 +63,7 @@ export default async function DecimoSegundaParcela({ searchParams }: { searchPar
 
         <div className="mb-4 space-y-1 rounded-md bg-concreto-50 px-3 py-2 text-xs text-concreto-700">
           <p>ℹ <b>Quem entra:</b> só quem recebeu a 1ª parcela em 20/11. Quem foi retirado daquele pagamento (desligados, IDERES, FÊNIX, Samuel) não entra.</p>
+          <p>ℹ <b>Fora desta parcela:</b> {Object.values(FORA_DA_2A).join(' · ')}.</p>
           <p>ℹ <b>A2 e Mundial:</b> a 1ª parcela veio com valor informado pela empresa. A 2ª foi estimada pelo mesmo valor por avo + dezembro — <b>confirmar com a empresa antes de pagar</b>.</p>
           <p>ℹ <b>INSS:</b> pela lei, a 2ª parcela do CLT tem desconto de INSS. Como a 1ª foi paga sem desconto, aqui também está sem — se a contabilidade descontar, ajusta no contracheque.</p>
         </div>

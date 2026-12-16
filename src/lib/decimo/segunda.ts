@@ -6,6 +6,12 @@ type SB = { from: (t: string) => any }; // eslint-disable-line @typescript-eslin
 export const LOTE_1A_PARCELA = '0768c435-ba5f-465e-b6b4-233c906090f9';
 export const ANO = 2026;
 
+/** Fora da 2ª parcela: desligados em 18/12/2026 — o 13º deles entra na rescisão. */
+export const FORA_DA_2A: Record<string, string> = {
+  '629969a1-7430-4642-b1cb-7c334330bf36': 'Rodrigo Francisco — desligamento 18/12 (13º na rescisão)',
+  '9923a8f4-8a2e-4857-81de-9a7fe75108be': 'Guilherme Vinicius — desligamento 18/12 (13º na rescisão)',
+};
+
 export type Linha2a = {
   id: string; nome: string; funcao: string | null; vinculo: string; empresa: string | null; pix: string | null;
   admissao: string | null; demissao: string | null;
@@ -46,7 +52,7 @@ export async function calcularSegundaParcela(supabase: SB): Promise<Linha2a[]> {
     .select('funcionario_id, valor, descricao, removido')
     .eq('pagamento_id', LOTE_1A_PARCELA);
   const pagos = ((itens ?? []) as { funcionario_id: string; valor: number; descricao: string | null; removido: boolean | null }[])
-    .filter((i) => !i.removido && Number(i.valor) > 0);
+    .filter((i) => !i.removido && Number(i.valor) > 0 && !FORA_DA_2A[i.funcionario_id]);
   if (!pagos.length) return [];
 
   const ids = [...new Set(pagos.map((p) => p.funcionario_id))];
