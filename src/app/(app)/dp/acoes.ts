@@ -38,7 +38,7 @@ export async function salvarParametros(_: EstadoAcao, f: FormData): Promise<Esta
     percentual_he_util: numero(f, 'percentual_he_util'), percentual_he_domingo: numero(f, 'percentual_he_domingo'),
     jornada_sabado_horas: numero(f, 'jornada_sabado_horas'), tolerancia_minutos: numero(f, 'tolerancia_minutos'),
     salario_minimo: dinheiro(f, 'salario_minimo'), desconto_vt_pct: numero(f, 'desconto_vt_pct'), valor_passagem: dinheiro(f, 'valor_passagem'),
-    ponto_inicio: txt(f, 'ponto_inicio') ?? '', inss_faixas: faixas } });
+    ponto_inicio: txt(f, 'ponto_inicio') ?? '', jornada_42h_desde: txt(f, 'jornada_42h_desde') ?? '', inss_faixas: faixas } });
   if (error) return { erro: mensagemErro(error) };
   revalidatePath('/dp', 'layout');
   return { ok: 'Parâmetros salvos.' };

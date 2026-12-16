@@ -32,11 +32,12 @@ export default async function Parametros() {
               <Campo rotulo="Desconto de VT (%)"><input name="desconto_vt_pct" defaultValue={n(p?.desconto_vt_pct)} className="entrada" /></Campo>
               <Campo rotulo="Valor da passagem (R$)" dica="Padrão quando o funcionário não tem valor próprio"><input name="valor_passagem" defaultValue={n(p?.valor_passagem)} className="entrada" /></Campo>
               <Campo rotulo="Início do controle de ponto" dica="Faltas, atrasos e horas extras só contam a partir desta data. Vazio = ainda não desconta"><input type="date" name="ponto_inicio" defaultValue={p?.ponto_inicio ?? ''} className="entrada" /></Campo>
+              <Campo rotulo="Jornada 42h (5x2) a partir de" dica="Seg a sex 07:00–12:00 / 13:00–16:24 (8h24), sábado folga, divisor 210h. Antes desta data: 44h, divisor 220h"><input type="date" name="jornada_42h_desde" defaultValue={p?.jornada_42h_desde ?? ''} className="entrada" /></Campo>
               <Campo rotulo="Faixas do INSS (empregado)" className="col-span-2" dica='Lista: [{"ate": teto da faixa, "aliquota": %}] — cálculo progressivo'>
                 <textarea name="inss_faixas" rows={5} defaultValue={JSON.stringify(p?.inss_faixas, null, 1)} className="entrada font-mono text-xs" /></Campo>
             </fieldset>
             {pode && <Botao>Salvar parâmetros</Botao>}
-            <p className="text-xs text-concreto-500">Divisor de horas: {p?.divisor_horas_mes}. {p?.atualizado_por && <>Última alteração: {dataHora(p.atualizado_em)} por {(p.perfis as unknown as { nome: string })?.nome}.</>}</p>
+            <p className="text-xs text-concreto-500">Divisor de horas: {p?.jornada_42h_desde ? `${p?.divisor_horas_mes_42h}h (jornada 42h) a partir da competência seguinte ao início · ${p?.divisor_horas_mes}h antes` : p?.divisor_horas_mes}. {p?.atualizado_por && <>Última alteração: {dataHora(p.atualizado_em)} por {(p.perfis as unknown as { nome: string })?.nome}.</>}</p>
           </FormAcao>
         </Cartao>
         <Cartao titulo={`Feriados ${ano}–${ano + 1}`}>
