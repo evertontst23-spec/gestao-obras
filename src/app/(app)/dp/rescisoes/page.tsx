@@ -74,8 +74,9 @@ function Extrato({ r }: { r: Rescisao }) {
       <p className="mt-3 text-xs text-concreto-500">
         <b>FGTS (a CAD paga por guia, não vai no Pix):</b>{' '}
         {r.fgts.multa40 > 0
-          ? <>multa de 40% de <b>{reais(r.fgts.multa40)}</b>, porque a saída é antes do fim do contrato (40% de {reais(r.fgts.depositos)} depositados). Custo total da CAD: <b>{reais(r.liquido + r.fgts.multa40)}</b>.</>
-          : <>não tem multa de 40%, porque o contrato terminou no prazo normal. Ele saca o FGTS depositado ({reais(r.fgts.depositos)}).</>}
+          ? <>FGTS do mês {reais(r.fgts.mes)} + multa de 40% de <b>{reais(r.fgts.multa40)}</b>, porque a saída é antes do fim do contrato. </>
+          : <>FGTS do mês {reais(r.fgts.mes)}; não tem multa de 40%, porque o contrato terminou no prazo normal. </>}
+        Custo total da CAD com ele: <b>{reais(r.liquido + r.fgts.mes + r.fgts.multa40)}</b>.
       </p>
       </div>
     </details>
@@ -100,17 +101,17 @@ export default async function Rescisoes() {
         <Cartao titulo="Resumo geral" className="mb-5">
           <div className="overflow-x-auto">
             <table className="tabela text-sm">
-              <thead><tr><th></th><th className="text-right">Pessoas</th><th className="text-right">Valor final (Pix aos funcionários)</th><th className="text-right">Multa 40% FGTS (guia)</th><th className="text-right">Total com FGTS</th></tr></thead>
+              <thead><tr><th></th><th className="text-right">Pessoas</th><th className="text-right">Valor final (Pix aos funcionários)</th><th className="text-right">FGTS 8% do mês (guia)</th><th className="text-right">Multa 40% FGTS (guia)</th><th className="text-right">Custo total da CAD</th></tr></thead>
               <tbody>
                 <tr><td className="font-semibold">Rescisões a pagar</td><td className="text-right">{aPagar.length}</td>
-                  <td className="text-right font-mono font-semibold">{reais(soma(aPagar, (r) => r.liquido))}</td><td className="text-right font-mono">{reais(soma(aPagar, (r) => r.fgts.multa40))}</td>
-                  <td className="text-right font-mono font-semibold">{reais(soma(aPagar, (r) => r.liquido + r.fgts.multa40))}</td></tr>
+                  <td className="text-right font-mono font-semibold">{reais(soma(aPagar, (r) => r.liquido))}</td><td className="text-right font-mono">{reais(soma(aPagar, (r) => r.fgts.mes))}</td><td className="text-right font-mono">{reais(soma(aPagar, (r) => r.fgts.multa40))}</td>
+                  <td className="text-right font-mono font-semibold">{reais(soma(aPagar, (r) => r.liquido + r.fgts.mes + r.fgts.multa40))}</td></tr>
                 <tr><td className="font-semibold">Simulações</td><td className="text-right">{simul.length}</td>
-                  <td className="text-right font-mono font-semibold">{reais(soma(simul, (r) => r.liquido))}</td><td className="text-right font-mono">{reais(soma(simul, (r) => r.fgts.multa40))}</td>
-                  <td className="text-right font-mono font-semibold">{reais(soma(simul, (r) => r.liquido + r.fgts.multa40))}</td></tr>
+                  <td className="text-right font-mono font-semibold">{reais(soma(simul, (r) => r.liquido))}</td><td className="text-right font-mono">{reais(soma(simul, (r) => r.fgts.mes))}</td><td className="text-right font-mono">{reais(soma(simul, (r) => r.fgts.multa40))}</td>
+                  <td className="text-right font-mono font-semibold">{reais(soma(simul, (r) => r.liquido + r.fgts.mes + r.fgts.multa40))}</td></tr>
                 <tr className="bg-concreto-50 text-base font-bold"><td>Juntando tudo</td><td className="text-right">{lista.length}</td>
-                  <td className="text-right font-mono text-sinal-700">{reais(soma(lista, (r) => r.liquido))}</td><td className="text-right font-mono">{reais(soma(lista, (r) => r.fgts.multa40))}</td>
-                  <td className="text-right font-mono text-sinal-700">{reais(soma(lista, (r) => r.liquido + r.fgts.multa40))}</td></tr>
+                  <td className="text-right font-mono text-sinal-700">{reais(soma(lista, (r) => r.liquido))}</td><td className="text-right font-mono">{reais(soma(lista, (r) => r.fgts.mes))}</td><td className="text-right font-mono">{reais(soma(lista, (r) => r.fgts.multa40))}</td>
+                  <td className="text-right font-mono text-sinal-700">{reais(soma(lista, (r) => r.liquido + r.fgts.mes + r.fgts.multa40))}</td></tr>
               </tbody>
             </table>
           </div>
@@ -125,7 +126,7 @@ export default async function Rescisoes() {
                 <ul className="mt-2 space-y-0.5 text-sm">
                   {aPagar.map((r) => <li key={r.id} className="flex justify-between gap-6"><span>{r.nome}</span><span className="font-mono font-semibold">{reais(r.liquido)}</span></li>)}
                 </ul>
-                {soma(aPagar, (r) => r.fgts.multa40) > 0 && <p className="mt-2 text-xs text-concreto-500">+ multa de 40% do FGTS por guia: {reais(soma(aPagar, (r) => r.fgts.multa40))}</p>}
+                <p className="mt-2 text-xs text-concreto-500">+ FGTS do mês {reais(soma(aPagar, (r) => r.fgts.mes))} e multa de 40% {reais(soma(aPagar, (r) => r.fgts.multa40))} por guia · custo total da CAD: <b>{reais(soma(aPagar, (r) => r.liquido + r.fgts.mes + r.fgts.multa40))}</b></p>
               </div>
               <form className="nao-imprimir flex flex-wrap items-end gap-2" action="/dp/rescisoes/c6" method="get">
                 <label><span className="mb-1 block text-xs font-semibold text-concreto-700">Data do pagamento</span>
