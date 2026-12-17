@@ -1,0 +1,35 @@
+import { NextResponse } from 'next/server';
+import { criarClienteServidor } from '@/lib/supabase/server';
+import { planilhaC6Pix, chaveC6 } from '@/lib/c6/planilha';
+import { calcularRescisoes } from '@/lib/rescisoes';
+
+export const dynamic = 'force-dynamic';
+export const revalidate = 0;
+
+/** Planilha C6 (Pix em massa) com o líquido das rescisões a pagar. ?data=YYYY-MM-DD */
+export async function GET(req: Request) {
+  const u = new URL(req.url);
+  const dataPg = u.searchParams.get('data') ?? '';
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dataPg)) return NextResponse.json({ erro: 'data inválida' }, { status: 400 });
+
+  const supabase = await criarClienteServidor();
+  const { data: claims } = await supabase.auth.getClaims();
+  if (!claims?.claims?.sub) return NextResponse.redirect(new URL('/login', req.url));
+  const { data: perfil } = await supabase.from('perfis').select('papel, ativo').eq('id', claims.claims.sub).single();
+  if (!perfil?.ativo || !['admin', 'rh', 'financeiro'].includes(perfil.papel)) return NextResponse.json({ erro: 'sem permissão' }, { status: 403 });
+
+  const [a, m, d] = dataPg.split('-');
+  const linhas = (await calcularRescisoes(supabase))
+    .filter((r) => r.status !== 'pago' && r.pix && r.liquido > 0)
+    .map((r) => ({ r, ch: chaveC6(r.pix!) }))
+    .filter(({ ch }) => ch.tipo !== 'invalida')
+    .map(({ r, ch }) => ({ nome: r.nome, chave: ch.chave, valor: r.liquido, data: `${d}/${m}/${a}`, descricao: 'Rescisao contrato de experiencia' }));
+  if (!linhas.length) return NextResponse.json({ erro: 'Nenhuma rescisão a pagar com chave Pix válida.' }, { status: 400 });
+
+  const buf = await planilhaC6Pix(linhas);
+  return new NextResponse(new Uint8Array(buf), { headers: {
+    'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    'Content-Disposition': `attachment; filename="C6-pix-rescisoes-${dataPg}.xlsx"`,
+    'Cache-Control': 'no-store, no-cache, must-revalidate, max-age=0',
+  } });
+}

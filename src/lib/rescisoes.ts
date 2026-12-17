@@ -1,0 +1,118 @@
+import 'server-only';
+import { avosNoAno, LOTE_1A_PARCELA } from '@/lib/decimo/segunda';
+
+type SB = { from: (t: string) => any }; // eslint-disable-line @typescript-eslint/no-explicit-any
+
+export type ItemResc = { rotulo: string; ref: string; valor: number; tipo: 'provento' | 'desconto' };
+export type Rescisao = {
+  id: string; funcionarioId: string; nome: string; funcao: string | null; cpf: string | null; pix: string | null;
+  admissao: string; desligamento: string; fimContrato: string | null; tipo: string; status: string; observacao: string | null;
+  salario: number; itens: ItemResc[]; proventos: number; descontos: number; liquido: number;
+  fgts: { baseMesesAnteriores: number; baseRescisao: number; depositos: number; multa40: number };
+};
+
+const r2 = (v: number) => Math.round(v * 100) / 100;
+const br = (v: number) => v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const dia = (s: string) => Number(s.slice(8, 10));
+const diasEntre = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000);
+
+/** INSS progressivo pelas faixas dos parâmetros do DP. */
+function inss(base: number, faixas: { ate: number; aliquota: number }[]) {
+  let resto = base, anterior = 0, total = 0;
+  for (const f of faixas) {
+    if (resto <= 0) break;
+    const parte = Math.min(base, f.ate) - anterior;
+    if (parte > 0) { total += parte * f.aliquota / 100; resto -= parte; }
+    anterior = f.ate;
+  }
+  return r2(total);
+}
+
+/** Avos de férias proporcionais: meses do período aquisitivo; fração de 15+ dias conta 1 avo. */
+function avosFerias(admissao: string, desligamento: string) {
+  const a = new Date(admissao + 'T12:00:00Z'); const d = new Date(desligamento + 'T12:00:00Z');
+  let meses = 0; const cursor = new Date(a);
+  while (true) {
+    const prox = new Date(cursor); prox.setUTCMonth(prox.getUTCMonth() + 1);
+    if (prox.getTime() - 86400000 > d.getTime()) break;
+    meses++; cursor.setTime(prox.getTime());
+  }
+  const sobra = Math.round((d.getTime() - cursor.getTime()) / 86400000) + 1;
+  return (meses % 12) + (sobra >= 15 ? 1 : 0);
+}
+
+export async function calcularRescisoes(supabase: SB): Promise<Rescisao[]> {
+  const { data: rs } = await supabase.from('rescisoes').select('*').order('data_desligamento', { ascending: false });
+  const lista = (rs ?? []) as Record<string, any>[]; // eslint-disable-line @typescript-eslint/no-explicit-any
+  if (!lista.length) return [];
+  const ids = lista.map((r) => r.funcionario_id);
+  const [{ data: funcs }, { data: par }, { data: dec1 }, { data: ccs }, { data: adtos }] = await Promise.all([
+    supabase.from('v_funcionarios').select('id, nome, funcao_nome, cpf, pix, salario_efetivo, data_admissao').in('id', ids),
+    supabase.from('dp_parametros').select('inss_faixas').eq('id', 1).single(),
+    supabase.from('pagamento_itens').select('funcionario_id, valor, removido').eq('pagamento_id', LOTE_1A_PARCELA).in('funcionario_id', ids),
+    supabase.from('contracheques').select('funcionario_id, competencia, total_vencimentos_v').in('funcionario_id', ids),
+    supabase.from('pagamento_itens').select('funcionario_id, valor, categoria, removido, pagamentos!inner(data_pagamento, status)').in('funcionario_id', ids).eq('categoria', 'adiantamento'),
+  ]);
+  const faixas = (par?.inss_faixas ?? []) as { ate: number; aliquota: number }[];
+  const fMap = new Map(((funcs ?? []) as Record<string, any>[]).map((f) => [f.id, f])); // eslint-disable-line @typescript-eslint/no-explicit-any
+
+  return lista.map((r) => {
+    const f = fMap.get(r.funcionario_id) ?? {};
+    const sal = Number(f.salario_efetivo ?? 0); const diaria = sal / 30;
+    const desl: string = r.data_desligamento; const mesDesl = desl.slice(0, 7);
+    const adm: string = f.data_admissao;
+    const itens: ItemResc[] = [];
+
+    // Saldo de salário do mês do desligamento
+    const iniMes = adm && adm.slice(0, 7) === mesDesl ? adm : `${mesDesl}-01`;
+    const diasSaldo = diasEntre(iniMes, desl) + 1;
+    const saldo = r2(diaria * Math.min(30, diasSaldo));
+    itens.push({ rotulo: 'Saldo de salário', ref: `${diasSaldo} dias (R$ ${br(sal)} ÷ 30)`, valor: saldo, tipo: 'provento' });
+
+    // 13º proporcional do ano
+    const avos13 = avosNoAno(adm, desl, Number(desl.slice(0, 4)));
+    const dec13 = r2(sal / 12 * avos13);
+    itens.push({ rotulo: '13º salário proporcional', ref: `${avos13}/12`, valor: dec13, tipo: 'provento' });
+
+    // Férias proporcionais + 1/3
+    const avosF = avosFerias(adm, desl);
+    const ferias = r2(sal / 12 * avosF);
+    if (ferias > 0) {
+      itens.push({ rotulo: 'Férias proporcionais', ref: `${avosF}/12`, valor: ferias, tipo: 'provento' });
+      itens.push({ rotulo: '1/3 constitucional sobre férias', ref: '1/3', valor: r2(ferias / 3), tipo: 'provento' });
+    }
+
+    // Art. 479 CLT: término antecipado do contrato a termo pelo empregador = metade dos dias que faltavam
+    if (r.tipo === 'experiencia_antecipada_empregador' && r.fim_contrato) {
+      const faltam = Math.max(0, diasEntre(desl, r.fim_contrato));
+      if (faltam > 0) itens.push({ rotulo: 'Indenização art. 479 CLT', ref: `metade de ${faltam} dia(s) restantes até ${r.fim_contrato.split('-').reverse().join('/')}`, valor: r2(diaria * faltam / 2), tipo: 'provento' });
+    }
+
+    // Descontos
+    const inssSaldo = inss(saldo, faixas);
+    if (inssSaldo) itens.push({ rotulo: 'INSS sobre saldo de salário', ref: 'progressivo', valor: inssSaldo, tipo: 'desconto' });
+    const inss13 = inss(dec13, faixas);
+    if (inss13) itens.push({ rotulo: 'INSS sobre 13º', ref: 'progressivo', valor: inss13, tipo: 'desconto' });
+    const pago1 = ((dec1 ?? []) as any[]).filter((d) => d.funcionario_id === r.funcionario_id && !d.removido).reduce((s, d) => s + Number(d.valor), 0); // eslint-disable-line @typescript-eslint/no-explicit-any
+    if (pago1) itens.push({ rotulo: '1ª parcela do 13º já paga (20/11)', ref: '', valor: r2(pago1), tipo: 'desconto' });
+    const adtoMes = ((adtos ?? []) as any[]).filter((a) => a.funcionario_id === r.funcionario_id && !a.removido // eslint-disable-line @typescript-eslint/no-explicit-any
+      && a.pagamentos?.status === 'pago' && String(a.pagamentos?.data_pagamento ?? '').slice(0, 7) === mesDesl).reduce((s, a) => s + Number(a.valor), 0);
+    if (adtoMes) itens.push({ rotulo: 'Adiantamento salarial do mês já pago', ref: '', valor: r2(adtoMes), tipo: 'desconto' });
+
+    const proventos = r2(itens.filter((i) => i.tipo === 'provento').reduce((s, i) => s + i.valor, 0));
+    const descontos = r2(itens.filter((i) => i.tipo === 'desconto').reduce((s, i) => s + i.valor, 0));
+
+    // FGTS (recolhido pela empresa, não sai no Pix do funcionário)
+    const baseAnt = ((ccs ?? []) as any[]).filter((c) => c.funcionario_id === r.funcionario_id && String(c.competencia).slice(0, 7) < mesDesl) // eslint-disable-line @typescript-eslint/no-explicit-any
+      .reduce((s, c) => s + Number(c.total_vencimentos_v ?? 0), 0);
+    const baseResc = r2(saldo + dec13);
+    const depositos = r2((baseAnt + baseResc) * 0.08);
+
+    return {
+      id: r.id, funcionarioId: r.funcionario_id, nome: f.nome ?? '—', funcao: f.funcao_nome ?? null, cpf: f.cpf ?? null, pix: f.pix ?? null,
+      admissao: adm, desligamento: desl, fimContrato: r.fim_contrato, tipo: r.tipo, status: r.status, observacao: r.observacao,
+      salario: sal, itens, proventos, descontos, liquido: r2(proventos - descontos),
+      fgts: { baseMesesAnteriores: r2(baseAnt), baseRescisao: baseResc, depositos, multa40: r2(depositos * 0.4) },
+    };
+  });
+}
