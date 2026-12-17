@@ -7,7 +7,7 @@ import { FormAcao, Botao } from '@/components/formulario';
 import { UploadArquivo } from '@/components/UploadArquivo';
 import { CamposDocumentoOC } from '@/components/CamposDocumentoOC';
 import { BotaoImprimir } from '@/components/BotaoImprimir';
-import { anexarDocumentoOC, anularDocumentoOC, cancelarOC, desfazerColetaOC, desfazerOC, registrarColetaOC, estornarRecebimentoOC, liberarColeta, receberOC, voltarPagamentoOC } from '../../acoes';
+import { anexarDocumentoOC, anularDocumentoOC, cancelarOC, desfazerColetaOC, desfazerOC, registrarColetaOC, estornarRecebimentoOC, liberarColeta, receberOC, voltarPagamentoOC, apagarOCDeVez } from '../../acoes';
 import { FORMA_PAGAMENTO, STATUS_OC, codOC, codSM, reais } from '@/lib/dominio';
 import { data, dataHora, hojeISO, num } from '@/lib/formato';
 
@@ -257,6 +257,20 @@ export default async function DetalheOC({ params }: { params: Promise<{ id: stri
                 <input type="hidden" name="oc_id" value={id} />
                 <input name="motivo" required minLength={5} placeholder="Motivo" className="entrada flex-1" />
                 <Botao variante="perigo">Cancelar</Botao>
+              </FormAcao>
+            </details>)}
+
+          {p === 'admin' && ['emitida', 'pronta_coleta', 'cancelada'].includes(o.status) && !recebeuAlgo && (
+            <details className="rounded-lg border-2 border-atraso-500 bg-atraso-50 text-sm">
+              <summary className="cursor-pointer px-4 py-3 font-semibold text-atraso-700">⚠ Apagar OC de vez (diretoria)</summary>
+              <p className="px-4 pt-2 text-xs text-atraso-800">
+                Remove a OC, seus itens, documentos, eventos e lançamento do financeiro <b>permanentemente</b>.
+                Use para limpar OC criada por engano e nunca recebida. Só libera se nenhum item foi recebido e o financeiro não liquidou pagamento.
+              </p>
+              <FormAcao acao={apagarOCDeVez} className="flex flex-wrap gap-2 border-t border-atraso-200 p-4">
+                <input type="hidden" name="oc_id" value={id} />
+                <input name="motivo" required minLength={5} placeholder="Motivo (ex.: criada por engano / duplicada)" className="entrada min-w-0 flex-1" />
+                <Botao variante="perigo">Apagar de vez</Botao>
               </FormAcao>
             </details>)}
         </div>
