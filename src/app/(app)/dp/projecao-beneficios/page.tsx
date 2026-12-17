@@ -198,7 +198,7 @@ export default async function ProjecaoBeneficios({ searchParams }: { searchParam
     // Obra entregue: conta só até a data de entrega (exceto quem continua)
     const entrega = f.obra_id && !CONTINUAM_APOS_ENTREGA.includes(f.id) ? OBRAS_ENTREGUES[f.obra_id] : undefined;
     // Desligamento agendado tem precedência sobre entrega da obra
-    const desligamento = DESLIGAMENTO_EM[f.id];
+    const desligamento = DESLIGAMENTO_EM[f.id] ?? (f.data_demissao ?? undefined);
     const dataLimite = desligamento ?? entrega;
     const fimPessoa = dataLimite && toDate(dataLimite) < fim ? toDate(dataLimite) : fim;
     const diasPessoa = fimPessoa === fim ? diasUteis : (() => { const x = contarDiasUteis(ini, fimPessoa, recIni, recFim, contarSabado); return x.uteis + x.sabados; })();
