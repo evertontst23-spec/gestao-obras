@@ -91,6 +91,25 @@ export default async function Rescisoes() {
       <AbasDP atual="resc" />
 
       {!lista.length ? <Vazio>Nenhuma rescisão lançada.</Vazio> : (<>
+        <Cartao titulo="Resumo geral" className="mb-5">
+          <div className="overflow-x-auto">
+            <table className="tabela text-sm">
+              <thead><tr><th></th><th className="text-right">Pessoas</th><th className="text-right">Valor final (Pix aos funcionários)</th><th className="text-right">Multa 40% FGTS (guia)</th><th className="text-right">Total com FGTS</th></tr></thead>
+              <tbody>
+                <tr><td className="font-semibold">Rescisões a pagar</td><td className="text-right">{aPagar.length}</td>
+                  <td className="text-right font-mono font-semibold">{reais(soma(aPagar, (r) => r.liquido))}</td><td className="text-right font-mono">{reais(soma(aPagar, (r) => r.fgts.multa40))}</td>
+                  <td className="text-right font-mono font-semibold">{reais(soma(aPagar, (r) => r.liquido + r.fgts.multa40))}</td></tr>
+                <tr><td className="font-semibold">Simulações</td><td className="text-right">{simul.length}</td>
+                  <td className="text-right font-mono font-semibold">{reais(soma(simul, (r) => r.liquido))}</td><td className="text-right font-mono">{reais(soma(simul, (r) => r.fgts.multa40))}</td>
+                  <td className="text-right font-mono font-semibold">{reais(soma(simul, (r) => r.liquido + r.fgts.multa40))}</td></tr>
+                <tr className="bg-concreto-50 text-base font-bold"><td>Juntando tudo</td><td className="text-right">{lista.length}</td>
+                  <td className="text-right font-mono text-sinal-700">{reais(soma(lista, (r) => r.liquido))}</td><td className="text-right font-mono">{reais(soma(lista, (r) => r.fgts.multa40))}</td>
+                  <td className="text-right font-mono text-sinal-700">{reais(soma(lista, (r) => r.liquido + r.fgts.multa40))}</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p className="mt-2 text-xs text-concreto-500">"Juntando tudo" soma as rescisões a pagar com as simulações, para saber quanto custaria se as simulações também acontecessem.</p>
+        </Cartao>
         {aPagar.length > 0 && (<>
           <Cartao className="mb-5 border-2 border-sinal-500" titulo="1. Rescisões a pagar">
             <div className="flex flex-wrap items-end justify-between gap-6">
