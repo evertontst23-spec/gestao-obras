@@ -65,7 +65,7 @@ export default async function DecimoSegundaParcela({ searchParams }: { searchPar
           <p>ℹ <b>Quem entra:</b> só quem recebeu a 1ª parcela em 20/11. Quem foi retirado daquele pagamento (desligados, IDERES, FÊNIX, Samuel) não entra.</p>
           <p>ℹ <b>Fora desta parcela:</b> {Object.values(FORA_DA_2A).join(' · ')}.</p>
           <p>ℹ <b>A2 e Mundial:</b> a 1ª parcela veio com valor informado pela empresa. A 2ª foi estimada pelo mesmo valor por avo + dezembro e já entra na planilha C6 — se a empresa informar outro valor, ajustar.</p>
-          <p>ℹ <b>CLT:</b> valores do contracheque da contabilidade (com INSS e média de HE). Aldeir e Thales têm abatimento de R$ 15,08 e Pedro Henrique de R$ 90,50, porque o contracheque descontou uma 1ª parcela diferente da que a CAD pagou.</p>
+          <p>ℹ <b>CLT:</b> valores do contracheque da contabilidade (com INSS e média de HE).</p>
         </div>
 
         {listaGrupos.map(([g, ls]) => (
