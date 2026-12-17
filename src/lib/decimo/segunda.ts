@@ -116,7 +116,7 @@ export async function calcularSegundaParcela(supabase: SB): Promise<Linha2a[]> {
         id: f.id, nome: f.nome, funcao: f.funcao_nome, vinculo: f.vinculo, empresa: f.empregador_nome, pix: f.pix ?? null,
         admissao: f.data_admissao, demissao: f.data_demissao,
         base, avos, total: Number(c.bruto), pago1, segunda: Math.max(0, liq),
-        regra: `Contracheque da contabilidade: 13º R$ ${br(Number(c.bruto))}${Number(c.media_horas) > 0 ? ` (inclui média de HE R$ ${br(Number(c.media_horas))})` : ''} − 1ª parcela R$ ${br(Number(c.adiantamento_descontado))} − INSS R$ ${br(Number(c.inss))} = líquido R$ ${br(Number(c.liquido))}`
+        regra: parceira ? `Valor informado pela ${f.empregador_nome}: 2ª parcela R$ ${br(Number(c.liquido))} (1ª paga R$ ${br(pago1)})` : `Contracheque da contabilidade: 13º R$ ${br(Number(c.bruto))}${Number(c.media_horas) > 0 ? ` (inclui média de HE R$ ${br(Number(c.media_horas))})` : ''} − 1ª parcela R$ ${br(Number(c.adiantamento_descontado))} − INSS R$ ${br(Number(c.inss))} = líquido R$ ${br(Number(c.liquido))}`
           + (Number(c.ajuste) ? ` · ajuste CAD R$ ${br(Number(c.ajuste))}` : ''),
         alerta: c.observacao, aguardaEmpresa: false,
       });
