@@ -8,7 +8,7 @@ import { EnvioWhatsApp } from '@/components/EnvioWhatsApp';
 import { LeitorProposta } from '@/components/LeitorProposta';
 import { PrecosItens } from '@/components/PrecosItens';
 import { UploadArquivo } from '@/components/UploadArquivo';
-import { anexarArquivoProposta, tirarItensCotacao, cancelarCotacao, decidirCotacao, enviarAprovacao, excluirCotacao, excluirProposta, reabrirCotacao, salvarProposta, voltarCorrecao } from '../../acoes';
+import { anexarArquivoProposta, tirarItensCotacao, cancelarCotacao, decidirCotacao, enviarAprovacao, excluirCotacao, excluirProposta, reabrirCotacao, salvarProposta, voltarCorrecao, apagarCotacaoDeVez } from '../../acoes';
 import { FORMA_PAGAMENTO, STATUS_COTACAO, codCot, reais } from '@/lib/dominio';
 import { data, dataHora, num } from '@/lib/formato';
 
@@ -273,6 +273,20 @@ export default async function DetalheCotacao({ params }: { params: Promise<{ id:
               <input type="hidden" name="cotacao_id" value={id} />
               <input name="motivo" required minLength={5} placeholder="Motivo" className="entrada flex-1" />
               <Botao variante="perigo">Cancelar</Botao>
+            </FormAcao>
+          </details>)}
+
+        {perfil.papel === 'admin' && c.status !== 'aprovada' && (
+          <details className="rounded-lg border-2 border-atraso-500 bg-atraso-50 text-sm lg:col-span-2">
+            <summary className="cursor-pointer px-4 py-3 font-semibold text-atraso-700">⚠ Apagar de vez (diretoria)</summary>
+            <p className="px-4 pt-2 text-xs text-atraso-800">
+              Remove a cotação, propostas, preços e OCs filhas <b>permanentemente</b>. Não aparece em histórico, relatório ou exportação.
+              Só funciona se nenhuma OC desta cotação teve recebimento ou pagamento liquidado. Use para limpar cotações criadas por engano.
+            </p>
+            <FormAcao acao={apagarCotacaoDeVez} className="flex flex-wrap gap-2 border-t border-atraso-200 p-4">
+              <input type="hidden" name="cotacao_id" value={id} />
+              <input name="motivo" required minLength={5} placeholder="Motivo (ex.: criei por engano / duplicada)" className="entrada min-w-0 flex-1" />
+              <Botao variante="perigo">Apagar de vez</Botao>
             </FormAcao>
           </details>)}
       </div>

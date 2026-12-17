@@ -180,6 +180,22 @@ export async function desfazerOC(_: EstadoAcao, f: FormData): Promise<EstadoAcao
   redirect(`/suprimentos/cotacoes/${data}`);
 }
 
+export async function apagarCotacaoDeVez(_: EstadoAcao, f: FormData): Promise<EstadoAcao> {
+  const supabase = await criarClienteServidor();
+  const { error } = await supabase.rpc('cotacao_apagar_de_vez', { p_cotacao: txt(f, 'cotacao_id'), p_motivo: txt(f, 'motivo') });
+  if (error) return { erro: mensagemErro(error) };
+  rev();
+  redirect('/suprimentos/cotacoes');
+}
+
+export async function apagarOCDeVez(_: EstadoAcao, f: FormData): Promise<EstadoAcao> {
+  const supabase = await criarClienteServidor();
+  const { error } = await supabase.rpc('oc_apagar_de_vez', { p_oc: txt(f, 'oc_id'), p_motivo: txt(f, 'motivo') });
+  if (error) return { erro: mensagemErro(error) };
+  rev();
+  redirect('/suprimentos/ordens');
+}
+
 export async function voltarPagamentoOC(_: EstadoAcao, f: FormData): Promise<EstadoAcao> {
   const supabase = await criarClienteServidor();
   const { error } = await supabase.rpc('oc_voltar_pagamento', { p_oc: txt(f, 'oc_id'), p_motivo: txt(f, 'motivo') });
