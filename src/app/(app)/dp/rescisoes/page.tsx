@@ -139,23 +139,15 @@ export default async function Rescisoes() {
         </>)}
 
         {simul.length > 0 && (<>
-          <Cartao className="mb-3 mt-8 border-2 border-dashed border-concreto-300" titulo="2. Simulações (não é pagamento)">
-            <p className="mb-3 text-sm text-concreto-700">
-              Quanto custaria desligar estas pessoas <b>antes do fim do contrato de experiência</b>. Nesse caso a empresa paga uma multa de metade dos dias que faltavam (art. 479 da CLT) e a multa de 40% do FGTS.
-              Nada aqui é pago, e a planilha do C6 não inclui as simulações.
-            </p>
-            <div className="overflow-x-auto">
-              <table className="tabela text-sm">
-                <thead><tr><th>Funcionário</th><th className="text-right">Valor final (Pix)</th><th className="text-right">Multa 40% FGTS (guia)</th><th className="text-right">Custo total da CAD</th></tr></thead>
-                <tbody>
-                  {simul.map((r) => (
-                    <tr key={r.id}><td>{r.nome}</td><td className="text-right font-mono font-semibold">{reais(r.liquido)}</td>
-                      <td className="text-right font-mono">{reais(r.fgts.multa40)}</td><td className="text-right font-mono font-bold">{reais(r.liquido + r.fgts.multa40)}</td></tr>
-                  ))}
-                  <tr className="bg-concreto-50 font-bold"><td>Total</td><td className="text-right font-mono">{reais(soma(simul, (r) => r.liquido))}</td>
-                    <td className="text-right font-mono">{reais(soma(simul, (r) => r.fgts.multa40))}</td><td className="text-right font-mono">{reais(soma(simul, (r) => r.liquido + r.fgts.multa40))}</td></tr>
-                </tbody>
-              </table>
+          <Cartao className="mb-3 mt-8 border-2 border-dashed border-concreto-400" titulo="2. Simulações (não é pagamento)">
+            <div>
+              <div className="text-sm text-concreto-600">Quanto custaria desligar antes do fim da experiência (valor final por Pix)</div>
+              <div className="font-mono text-4xl font-bold text-concreto-700">{reais(soma(simul, (r) => r.liquido))}</div>
+              <ul className="mt-2 space-y-0.5 text-sm">
+                {simul.map((r) => <li key={r.id} className="flex justify-between gap-6"><span>{r.nome}</span><span className="font-mono font-semibold">{reais(r.liquido)}</span></li>)}
+              </ul>
+              <p className="mt-2 text-xs text-concreto-500">+ multa de 40% do FGTS por guia: {reais(soma(simul, (r) => r.fgts.multa40))} · custo total da CAD: <b>{reais(soma(simul, (r) => r.liquido + r.fgts.multa40))}</b></p>
+              <p className="mt-1 text-xs text-concreto-500">Inclui a multa do art. 479 (metade dos dias que faltavam até o fim do contrato). Nada aqui é pago e a planilha do C6 não inclui as simulações.</p>
             </div>
           </Cartao>
           <p className="mb-2 text-xs text-concreto-500">Clique no nome para ver a conta completa.</p>
