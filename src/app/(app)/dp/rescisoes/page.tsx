@@ -18,13 +18,18 @@ function Extrato({ r }: { r: Rescisao }) {
   const recebe = r.itens.filter((i) => i.tipo === 'provento');
   const desconta = r.itens.filter((i) => i.tipo === 'desconto');
   return (
-    <Cartao className="mb-4"
-      titulo={<span className="flex flex-wrap items-center gap-2">
-        <Link href={`/cadastros/funcionarios/${r.funcionarioId}`} className="hover:underline">{r.nome}</Link>
-        <span className="text-sm font-normal text-concreto-500">{r.funcao ?? ''}</span>
+    <details className="group mb-3 rounded-lg border border-concreto-200 bg-superficie">
+      <summary className="flex cursor-pointer select-none flex-wrap items-center gap-2 px-4 py-3 hover:bg-concreto-50">
+        <span className="text-concreto-500 transition-transform group-open:rotate-90">▸</span>
+        <span className="font-semibold">{r.nome}</span>
+        <span className="text-sm text-concreto-500">{r.funcao ?? ''}</span>
         <Selo cor={r.status === 'simulacao' ? 'bg-concreto-100 text-concreto-700' : r.status === 'pago' ? 'bg-sinal-50 text-sinal-700' : 'bg-atencao-50 text-atencao-800'}>
           {r.status === 'simulacao' ? 'Simulação' : r.status === 'pago' ? 'Pago' : 'A pagar'}</Selo>
-      </span>}>
+        <span className="ml-auto font-mono text-lg font-bold text-sinal-700">{reais(r.liquido)}</span>
+        <span className="text-xs text-concreto-500 group-open:hidden">ver detalhes</span>
+      </summary>
+      <div className="border-t border-concreto-200 p-4">
+      <p className="mb-1 text-sm"><Link href={`/cadastros/funcionarios/${r.funcionarioId}`} className="text-sinal-700 hover:underline">Abrir cadastro</Link></p>
       <p className="mb-4 text-sm text-concreto-700">
         Admitido em <b>{dataBr(r.admissao)}</b> · último dia <b>{dataBr(r.desligamento)}</b> · contrato até <b>{dataBr(r.fimContrato)}</b> · salário <b>{reais(r.salario)}</b><br />
         <b>Motivo:</b> {MOTIVO[r.tipo] ?? r.tipo}
@@ -72,7 +77,8 @@ function Extrato({ r }: { r: Rescisao }) {
           ? <>multa de 40% de <b>{reais(r.fgts.multa40)}</b>, porque a saída é antes do fim do contrato (40% de {reais(r.fgts.depositos)} depositados). Custo total da CAD: <b>{reais(r.liquido + r.fgts.multa40)}</b>.</>
           : <>não tem multa de 40%, porque o contrato terminou no prazo normal. Ele saca o FGTS depositado ({reais(r.fgts.depositos)}).</>}
       </p>
-    </Cartao>
+      </div>
+    </details>
   );
 }
 
@@ -128,11 +134,12 @@ export default async function Rescisoes() {
               </form>
             </div>
           </Cartao>
+          <p className="mb-2 text-xs text-concreto-500">Clique no nome para ver a conta completa.</p>
           {aPagar.map((r) => <Extrato key={r.id} r={r} />)}
         </>)}
 
         {simul.length > 0 && (<>
-          <Cartao className="mb-5 mt-8 border-2 border-dashed border-concreto-300" titulo="2. Simulações (não é pagamento)">
+          <Cartao className="mb-3 mt-8 border-2 border-dashed border-concreto-300" titulo="2. Simulações (não é pagamento)">
             <p className="mb-3 text-sm text-concreto-700">
               Quanto custaria desligar estas pessoas <b>antes do fim do contrato de experiência</b>. Nesse caso a empresa paga uma multa de metade dos dias que faltavam (art. 479 da CLT) e a multa de 40% do FGTS.
               Nada aqui é pago, e a planilha do C6 não inclui as simulações.
@@ -151,6 +158,7 @@ export default async function Rescisoes() {
               </table>
             </div>
           </Cartao>
+          <p className="mb-2 text-xs text-concreto-500">Clique no nome para ver a conta completa.</p>
           {simul.map((r) => <Extrato key={r.id} r={r} />)}
         </>)}
       </>)}
