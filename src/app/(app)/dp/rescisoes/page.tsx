@@ -44,6 +44,45 @@ export default async function Rescisoes() {
           </div>
         </Cartao>
 
+        {[['A pagar', aPagar], ['Simulação (não é pagamento)', simul]].filter(([, ls]) => (ls as typeof lista).length).map(([titulo, ls]) => {
+          const l = ls as typeof lista;
+          const soma = (k: (r: (typeof lista)[number]) => number) => l.reduce((s, r) => s + k(r), 0);
+          return (
+            <Cartao key={titulo as string} titulo={`Resumo — ${titulo}`} className="mb-5">
+              <div className="overflow-x-auto">
+                <table className="tabela whitespace-nowrap text-sm">
+                  <thead><tr>
+                    <th>Funcionário</th><th>Último dia</th><th className="text-right">Proventos</th><th className="text-right">Descontos</th>
+                    <th className="text-right">Valor final (Pix ao funcionário)</th><th className="text-right">Multa 40% FGTS (guia)</th><th className="text-right">Custo total CAD</th>
+                  </tr></thead>
+                  <tbody>
+                    {l.map((r) => (
+                      <tr key={r.id}>
+                        <td className="font-semibold">{r.nome}<div className="text-xs font-normal text-concreto-500">{r.funcao ?? '—'}</div></td>
+                        <td>{dataBr(r.desligamento)}</td>
+                        <td className="text-right font-mono">{reais(r.proventos)}</td>
+                        <td className="text-right font-mono text-atraso-700">− {reais(r.descontos)}</td>
+                        <td className="text-right font-mono text-base font-bold text-sinal-700">{reais(r.liquido)}</td>
+                        <td className="text-right font-mono">{reais(r.fgts.multa40)}</td>
+                        <td className="text-right font-mono">{reais(r.liquido + r.fgts.multa40)}</td>
+                      </tr>
+                    ))}
+                    <tr className="bg-concreto-50 font-bold">
+                      <td colSpan={2}>Total</td>
+                      <td className="text-right font-mono">{reais(soma((r) => r.proventos))}</td>
+                      <td className="text-right font-mono text-atraso-700">− {reais(soma((r) => r.descontos))}</td>
+                      <td className="text-right font-mono text-base text-sinal-700">{reais(soma((r) => r.liquido))}</td>
+                      <td className="text-right font-mono">{reais(soma((r) => r.fgts.multa40))}</td>
+                      <td className="text-right font-mono">{reais(soma((r) => r.liquido + r.fgts.multa40))}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </Cartao>
+          );
+        })}
+
+        <h2 className="mb-3 mt-6 text-sm font-semibold uppercase tracking-wide text-concreto-600">Detalhe de cada rescisão</h2>
         {lista.map((r) => (
           <Cartao key={r.id} className="mb-4"
             titulo={<span className="flex flex-wrap items-center gap-2"><Link href={`/cadastros/funcionarios/${r.funcionarioId}`} className="hover:underline">{r.nome}</Link>
