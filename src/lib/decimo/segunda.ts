@@ -53,6 +53,13 @@ export async function calcularSegundaParcela(supabase: SB): Promise<Linha2a[]> {
     .eq('pagamento_id', LOTE_1A_PARCELA);
   const pagos = ((itens ?? []) as { funcionario_id: string; valor: number; descricao: string | null; removido: boolean | null }[])
     .filter((i) => !i.removido && Number(i.valor) > 0 && !FORA_DA_2A[i.funcionario_id]);
+
+  // Contracheques da 2ª parcela enviados pela contabilidade (CLT): o líquido deles é o que se paga
+  type CC = { funcionario_id: string; bruto: number; media_horas: number; adiantamento_descontado: number; inss: number; liquido: number; ajuste: number; observacao: string | null };
+  const { data: ccData } = await supabase.from('decimo_2a_contracheques').select('funcionario_id, bruto, media_horas, adiantamento_descontado, inss, liquido, ajuste, observacao').eq('ano', ANO);
+  const cc = new Map(((ccData ?? []) as CC[]).filter((c) => !FORA_DA_2A[c.funcionario_id]).map((c) => [c.funcionario_id, c]));
+  // Quem tem contracheque mas não recebeu a 1ª parcela (ex.: admitido em dezembro) entra com 1ª = 0
+  for (const id of cc.keys()) if (!pagos.some((p) => p.funcionario_id === id)) pagos.push({ funcionario_id: id, valor: 0, descricao: null, removido: false });
   if (!pagos.length) return [];
 
   const ids = [...new Set(pagos.map((p) => p.funcionario_id))];
@@ -101,6 +108,21 @@ export async function calcularSegundaParcela(supabase: SB): Promise<Linha2a[]> {
       if (!alerta && avos1 && avos1 !== avosAteNov) alerta = `1ª parcela contou ${avos1} avo(s) até nov; pela regra dos 15 dias eram ${avosAteNov} — a 2ª acerta a diferença`;
     }
     if (f.data_demissao) alerta = [alerta, `Desligamento em ${dataBr(f.data_demissao)} — conferir se o 13º não entra também na rescisão`].filter(Boolean).join(' · ');
+
+    const c = cc.get(f.id);
+    if (c) {
+      // Valor oficial: contracheque da contabilidade (13º + médias − 1ª parcela − INSS), mais o ajuste da CAD quando a 1ª descontada difere da paga
+      const liq = r2(Number(c.liquido) + Number(c.ajuste));
+      linhas.push({
+        id: f.id, nome: f.nome, funcao: f.funcao_nome, vinculo: f.vinculo, empresa: f.empregador_nome, pix: f.pix ?? null,
+        admissao: f.data_admissao, demissao: f.data_demissao,
+        base, avos, total: Number(c.bruto), pago1, segunda: Math.max(0, liq),
+        regra: `Contracheque da contabilidade: 13º R$ ${br(Number(c.bruto))}${Number(c.media_horas) > 0 ? ` (inclui média de HE R$ ${br(Number(c.media_horas))})` : ''} − 1ª parcela R$ ${br(Number(c.adiantamento_descontado))} − INSS R$ ${br(Number(c.inss))} = líquido R$ ${br(Number(c.liquido))}`
+          + (Number(c.ajuste) ? ` · ajuste CAD R$ ${br(Number(c.ajuste))}` : ''),
+        alerta: c.observacao, aguardaEmpresa: false,
+      });
+      continue;
+    }
 
     linhas.push({
       id: f.id, nome: f.nome, funcao: f.funcao_nome, vinculo: f.vinculo, empresa: f.empregador_nome, pix: f.pix ?? null,

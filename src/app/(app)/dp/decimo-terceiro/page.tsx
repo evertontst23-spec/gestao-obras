@@ -38,7 +38,7 @@ export default async function DecimoSegundaParcela({ searchParams }: { searchPar
   return (
     <>
       <Cabecalho titulo="13º salário — 2ª parcela"
-        sub={`Mesma metodologia da 1ª parcela: salário ÷ 12 × meses com 15+ dias trabalhados em ${ANO} (agora até 31/12), menos o que já foi pago em 20/11. Sem descontos e sem taxa das empresas.`}
+        sub={`CLT: líquido do contracheque da contabilidade (13º + médias − 1ª parcela − INSS). PJ, contrato e parceiras: salário ÷ 12 × meses com 15+ dias em ${ANO}, menos a 1ª parcela, sem descontos.`}
         acoes={<BotaoImprimir rotulo="Imprimir / PDF" />} />
       <AbasDP atual="13" />
 
@@ -65,7 +65,7 @@ export default async function DecimoSegundaParcela({ searchParams }: { searchPar
           <p>ℹ <b>Quem entra:</b> só quem recebeu a 1ª parcela em 20/11. Quem foi retirado daquele pagamento (desligados, IDERES, FÊNIX, Samuel) não entra.</p>
           <p>ℹ <b>Fora desta parcela:</b> {Object.values(FORA_DA_2A).join(' · ')}.</p>
           <p>ℹ <b>A2 e Mundial:</b> a 1ª parcela veio com valor informado pela empresa. A 2ª foi estimada pelo mesmo valor por avo + dezembro e já entra na planilha C6 — se a empresa informar outro valor, ajustar.</p>
-          <p>ℹ <b>INSS:</b> pela lei, a 2ª parcela do CLT tem desconto de INSS. Como a 1ª foi paga sem desconto, aqui também está sem — se a contabilidade descontar, ajusta no contracheque.</p>
+          <p>ℹ <b>CLT:</b> valores do contracheque da contabilidade (com INSS e média de HE). Aldeir e Thales têm abatimento de R$ 15,08 e Pedro Henrique de R$ 90,50, porque o contracheque descontou uma 1ª parcela diferente da que a CAD pagou.</p>
         </div>
 
         {listaGrupos.map(([g, ls]) => (
@@ -76,7 +76,7 @@ export default async function DecimoSegundaParcela({ searchParams }: { searchPar
             <div className="overflow-x-auto border-t border-concreto-200 p-4">
               <table className="tabela whitespace-nowrap text-sm">
                 <thead><tr>
-                  <th>Funcionário</th><th className="text-right">Avos</th><th className="text-right">13º do ano</th>
+                  <th>Funcionário</th><th className="text-right">Avos</th><th className="text-right">13º do ano (bruto)</th>
                   <th className="text-right">1ª paga (20/11)</th><th className="text-right">2ª parcela</th><th>Pix</th><th>Como foi calculado</th>
                 </tr></thead>
                 <tbody>
