@@ -8,6 +8,7 @@ export type Rescisao = {
   id: string; funcionarioId: string; nome: string; funcao: string | null; cpf: string | null; pix: string | null;
   admissao: string; desligamento: string; fimContrato: string | null; tipo: string; status: string; observacao: string | null;
   salario: number; itens: ItemResc[]; proventos: number; descontos: number; liquido: number; liquidoCalculado: number; trct: number | null;
+  adiantamentoPago: number; decimo2aPago: number; decimo1aPago: number;
   fgts: { baseMesesAnteriores: number; baseRescisao: number; depositos: number; multa40: number; mes: number };
 };
 
@@ -126,6 +127,7 @@ export async function calcularRescisoes(supabase: SB): Promise<Rescisao[]> {
       admissao: adm, desligamento: desl, fimContrato: r.fim_contrato, tipo: r.tipo, status: r.status, observacao: r.observacao,
       salario: sal, itens, proventos, descontos, liquidoCalculado: r2(proventos - descontos),
       trct: r.liquido_trct != null ? Number(r.liquido_trct) : null,
+      adiantamentoPago: r2(adtoMes), decimo2aPago: r2(dec2aPago), decimo1aPago: r2(pago1),
       liquido: r.liquido_trct != null ? Number(r.liquido_trct) : r2(proventos - descontos),
       // Multa de 40% só quando a empresa encerra antes do prazo; no término normal do contrato a prazo não há multa
       fgts: { baseMesesAnteriores: r2(baseAnt), baseRescisao: baseResc, depositos, multa40: r.tipo === 'experiencia_termino' ? 0 : r2(depositos * 0.4), mes: r.fgts_mes != null ? Number(r.fgts_mes) : r2(baseResc * 0.08) },

@@ -19,6 +19,7 @@ export async function AbasDP({ atual, mes, v2 = false }: { atual: string; mes?: 
     ['proj', 'Projeção benefícios (Wellington)', '/dp/projecao-beneficios', ['admin', 'rh', 'financeiro']],
     ['13', '13º — 2ª parcela', '/dp/decimo-terceiro', ['admin', 'rh', 'financeiro']],
     ['resc', 'Rescisões', '/dp/rescisoes', ['admin', 'rh', 'financeiro']],
+    ['resc-sim', 'Simulação: rescisão sem adto/13º', '/dp/rescisoes/simulacao', ['admin', 'rh', 'financeiro']],
     ['pag', 'Pagamentos', '/dp/pagamentos', ['admin', 'rh', 'financeiro']],
     ['benef', 'Benefícios', '/dp/beneficios', ['admin', 'rh', 'financeiro']],
     ['he', 'Horas extras e faltas', `/dp/horas-extras${q}`, ['admin', 'rh', 'financeiro']],
