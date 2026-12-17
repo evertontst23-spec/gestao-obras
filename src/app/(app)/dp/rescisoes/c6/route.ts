@@ -20,7 +20,7 @@ export async function GET(req: Request) {
 
   const [a, m, d] = dataPg.split('-');
   const linhas = (await calcularRescisoes(supabase))
-    .filter((r) => r.status !== 'pago' && r.pix && r.liquido > 0)
+    .filter((r) => r.status === 'a_pagar' && r.pix && r.liquido > 0)
     .map((r) => ({ r, ch: chaveC6(r.pix!) }))
     .filter(({ ch }) => ch.tipo !== 'invalida')
     .map(({ r, ch }) => ({ nome: r.nome, chave: ch.chave, valor: r.liquido, data: `${d}/${m}/${a}`, descricao: 'Rescisao contrato de experiencia' }));

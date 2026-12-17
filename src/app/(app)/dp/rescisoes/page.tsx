@@ -16,7 +16,8 @@ const dataBr = (s: string | null) => (s ? s.split('-').reverse().join('/') : '�
 export default async function Rescisoes() {
   const { supabase } = await exigirPapel('admin', 'rh', 'financeiro');
   const lista = await calcularRescisoes(supabase);
-  const aPagar = lista.filter((r) => r.status !== 'pago');
+  const aPagar = lista.filter((r) => r.status === 'a_pagar');
+  const simul = lista.filter((r) => r.status === 'simulacao');
   const total = aPagar.reduce((s, r) => s + r.liquido, 0);
   const fgts = aPagar.reduce((s, r) => s + r.fgts.multa40, 0);
 
@@ -33,6 +34,7 @@ export default async function Rescisoes() {
             <div>
               <div className="font-mono text-4xl font-bold text-sinal-700">{reais(total)}</div>
               <div className="text-xs text-concreto-500">{aPagar.length} rescisão(ões) a pagar · + multa de 40% do FGTS a recolher {reais(fgts)} (guia, não vai no Pix)</div>
+              {simul.length > 0 && <div className="mt-1 text-xs text-atencao-800">Simulações (fora do total): {simul.length} · líquido {reais(simul.reduce((s, r) => s + r.liquido, 0))} + multa FGTS {reais(simul.reduce((s, r) => s + r.fgts.multa40, 0))}</div>}
             </div>
             <form className="nao-imprimir flex flex-wrap items-end gap-2" action="/dp/rescisoes/c6" method="get">
               <label><span className="mb-1 block text-xs font-semibold text-concreto-700">Data do pagamento</span>
@@ -45,7 +47,7 @@ export default async function Rescisoes() {
         {lista.map((r) => (
           <Cartao key={r.id} className="mb-4"
             titulo={<span className="flex flex-wrap items-center gap-2"><Link href={`/cadastros/funcionarios/${r.funcionarioId}`} className="hover:underline">{r.nome}</Link>
-              <Selo cor={r.status === 'pago' ? 'bg-sinal-50 text-sinal-700' : 'bg-atencao-50 text-atencao-800'}>{r.status === 'pago' ? 'Pago' : 'A pagar'}</Selo></span>}>
+              <Selo cor={r.status === 'pago' ? 'bg-sinal-50 text-sinal-700' : r.status === 'simulacao' ? 'bg-concreto-100 text-concreto-700' : 'bg-atencao-50 text-atencao-800'}>{r.status === 'pago' ? 'Pago' : r.status === 'simulacao' ? 'Simulação' : 'A pagar'}</Selo></span>}>
             <div className="mb-3 grid gap-x-6 gap-y-1 text-sm text-concreto-700 sm:grid-cols-2 lg:grid-cols-3">
               <div><b>Função:</b> {r.funcao ?? '—'}</div>
               <div><b>Salário:</b> {reais(r.salario)}</div>
@@ -64,7 +66,7 @@ export default async function Rescisoes() {
                   {r.itens.map((i) => (
                     <tr key={i.rotulo}>
                       <td>{i.rotulo}</td><td className="text-xs text-concreto-500">{i.ref}</td>
-                      <td className="text-right font-mono">{i.tipo === 'provento' ? reais(i.valor) : ''}</td>
+                      <td className="text-right font-mono">{i.tipo === 'provento' ? (i.valor === 0 ? 'quitado' : reais(i.valor)) : ''}</td>
                       <td className="text-right font-mono text-atraso-700">{i.tipo === 'desconto' ? reais(i.valor) : ''}</td>
                     </tr>
                   ))}
@@ -79,7 +81,7 @@ export default async function Rescisoes() {
             </div>
             <p className="mt-3 text-xs text-concreto-500">
               FGTS (recolhido pela empresa): depósitos {reais(r.fgts.depositos)} (8% de {reais(r.fgts.baseMesesAnteriores)} dos meses anteriores + {reais(r.fgts.baseRescisao)} da rescisão) · <b>multa de 40% a recolher: {reais(r.fgts.multa40)}</b>.
-              Não há aviso prévio (contrato a prazo). Quinzena de dezembro e 2ª parcela do 13º não foram pagas e já estão incluídas no saldo e no 13º acima.
+              Não há aviso prévio (contrato a prazo). {r.observacao?.startsWith('SIMULAÇÃO') ? 'Multa do art. 479 = metade dos dias que faltavam para o fim do contrato.' : 'Quinzena de dezembro e 2ª parcela do 13º não foram pagas e já estão incluídas no saldo e no 13º acima.'}
             </p>
           </Cartao>
         ))}

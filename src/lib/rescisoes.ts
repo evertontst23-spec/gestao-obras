@@ -69,10 +69,13 @@ export async function calcularRescisoes(supabase: SB): Promise<Rescisao[]> {
     const saldo = r2(diaria * Math.min(30, diasSaldo));
     itens.push({ rotulo: 'Saldo de salário', ref: `${diasSaldo} dias (R$ ${br(sal)} ÷ 30)`, valor: saldo, tipo: 'provento' });
 
-    // 13º proporcional do ano
+    // 13º proporcional do ano (se a 2ª parcela já foi paga, o 13º está quitado e não entra)
     const avos13 = avosNoAno(adm, desl, Number(desl.slice(0, 4)));
     const dec13 = r2(sal / 12 * avos13);
-    itens.push({ rotulo: '13º salário proporcional', ref: `${avos13}/12`, valor: dec13, tipo: 'provento' });
+    const dec2aPago = Number(r.decimo_2a_pago ?? 0);
+    const pago1 = ((dec1 ?? []) as any[]).filter((d) => d.funcionario_id === r.funcionario_id && !d.removido).reduce((s, d) => s + Number(d.valor), 0); // eslint-disable-line @typescript-eslint/no-explicit-any
+    if (dec2aPago > 0) itens.push({ rotulo: '13º salário', ref: `${avos13}/12 — quitado: 1ª parcela R$ ${br(pago1)} (20/11) + 2ª parcela R$ ${br(dec2aPago)} (18/12)`, valor: 0, tipo: 'provento' });
+    else itens.push({ rotulo: '13º salário proporcional', ref: `${avos13}/12`, valor: dec13, tipo: 'provento' });
 
     // Férias proporcionais + 1/3
     const avosF = avosFerias(adm, desl);
@@ -91,20 +94,27 @@ export async function calcularRescisoes(supabase: SB): Promise<Rescisao[]> {
     // Descontos
     const inssSaldo = inss(saldo, faixas);
     if (inssSaldo) itens.push({ rotulo: 'INSS sobre saldo de salário', ref: 'progressivo', valor: inssSaldo, tipo: 'desconto' });
-    const inss13 = inss(dec13, faixas);
-    if (inss13) itens.push({ rotulo: 'INSS sobre 13º', ref: 'progressivo', valor: inss13, tipo: 'desconto' });
-    const pago1 = ((dec1 ?? []) as any[]).filter((d) => d.funcionario_id === r.funcionario_id && !d.removido).reduce((s, d) => s + Number(d.valor), 0); // eslint-disable-line @typescript-eslint/no-explicit-any
-    if (pago1) itens.push({ rotulo: '1ª parcela do 13º já paga (20/11)', ref: '', valor: r2(pago1), tipo: 'desconto' });
-    const adtoMes = ((adtos ?? []) as any[]).filter((a) => a.funcionario_id === r.funcionario_id && !a.removido // eslint-disable-line @typescript-eslint/no-explicit-any
+    if (!(dec2aPago > 0)) {
+      const inss13 = inss(dec13, faixas);
+      if (inss13) itens.push({ rotulo: 'INSS sobre 13º', ref: 'progressivo', valor: inss13, tipo: 'desconto' });
+      if (pago1) itens.push({ rotulo: '1ª parcela do 13º já paga (20/11)', ref: '', valor: r2(pago1), tipo: 'desconto' });
+    }
+    const adtoAuto = ((adtos ?? []) as any[]).filter((a) => a.funcionario_id === r.funcionario_id && !a.removido // eslint-disable-line @typescript-eslint/no-explicit-any
       && a.pagamentos?.status === 'pago' && String(a.pagamentos?.data_pagamento ?? '').slice(0, 7) === mesDesl).reduce((s, a) => s + Number(a.valor), 0);
-    if (adtoMes) itens.push({ rotulo: 'Adiantamento salarial do mês já pago', ref: '', valor: r2(adtoMes), tipo: 'desconto' });
+    const adtoMes = Number(r.adiantamento_pago ?? 0) > 0 ? Number(r.adiantamento_pago) : adtoAuto;
+    if (adtoMes) itens.push({ rotulo: 'Adiantamento salarial do mês já pago', ref: '18/12', valor: r2(adtoMes), tipo: 'desconto' });
 
     const proventos = r2(itens.filter((i) => i.tipo === 'provento').reduce((s, i) => s + i.valor, 0));
     const descontos = r2(itens.filter((i) => i.tipo === 'desconto').reduce((s, i) => s + i.valor, 0));
 
     // FGTS (recolhido pela empresa, não sai no Pix do funcionário)
-    const baseAnt = ((ccs ?? []) as any[]).filter((c) => c.funcionario_id === r.funcionario_id && String(c.competencia).slice(0, 7) < mesDesl) // eslint-disable-line @typescript-eslint/no-explicit-any
-      .reduce((s, c) => s + Number(c.total_vencimentos_v ?? 0), 0);
+    const ccsF = ((ccs ?? []) as any[]).filter((c) => c.funcionario_id === r.funcionario_id && String(c.competencia).slice(0, 7) < mesDesl); // eslint-disable-line @typescript-eslint/no-explicit-any
+    let baseAnt = ccsF.reduce((s, c) => s + Number(c.total_vencimentos_v ?? 0), 0);
+    // Mês de admissão sem contracheque no sistema (ex.: outubro): estima pelos dias trabalhados
+    if (adm && adm.slice(0, 7) < mesDesl && !ccsF.some((c) => String(c.competencia).slice(0, 7) === adm.slice(0, 7))) {
+      const ultimo = new Date(Date.UTC(Number(adm.slice(0, 4)), Number(adm.slice(5, 7)), 0)).getUTCDate();
+      baseAnt += diaria * Math.min(30, ultimo - dia(adm) + 1);
+    }
     const baseResc = r2(saldo + dec13);
     const depositos = r2((baseAnt + baseResc) * 0.08);
 
