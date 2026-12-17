@@ -77,6 +77,7 @@ function Extrato({ r }: { r: Rescisao }) {
         {r.fgts.multa40 > 0
           ? <>FGTS do mês {reais(r.fgts.mes)} + multa de 40% de <b>{reais(r.fgts.multa40)}</b>, porque a saída é antes do fim do contrato. </>
           : <>FGTS do mês {reais(r.fgts.mes)}; não tem multa de 40%, porque o contrato terminou no prazo normal. </>}
+        {r.multaPorFora > 0 && <>Como a contabilidade lançou término normal, não há multa de 40% do FGTS na guia. </>}
         Custo total da CAD com ele: <b>{reais(r.liquido + r.fgts.mes + r.fgts.multa40)}</b>.
       </p>
       </div>

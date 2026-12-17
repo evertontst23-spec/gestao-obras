@@ -24,7 +24,15 @@ export async function GET(req: Request) {
     .filter((r) => r.status === 'a_pagar' && r.pix && r.liquido > 0 && (!ids.length || ids.includes(r.id)))
     .map((r) => ({ r, ch: chaveC6(r.pix!) }))
     .filter(({ ch }) => ch.tipo !== 'invalida')
-    .map(({ r, ch }) => ({ nome: r.nome, chave: ch.chave, valor: r.liquido, data: `${d}/${m}/${a}`, descricao: 'Rescisao contrato de experiencia' }));
+    .flatMap(({ r, ch }) => {
+      const base = { nome: r.nome, chave: ch.chave, data: `${d}/${m}/${a}` };
+      // Multa do art. 479 paga por fora: Pix separado do valor do TRCT
+      if (r.multaPorFora > 0) return [
+        { ...base, valor: Math.round((r.liquido - r.multaPorFora) * 100) / 100, descricao: 'Rescisao contrato de experiencia' },
+        { ...base, valor: r.multaPorFora, descricao: 'Indenizacao art 479 CLT' },
+      ];
+      return [{ ...base, valor: r.liquido, descricao: 'Rescisao contrato de experiencia' }];
+    });
   if (!linhas.length) return NextResponse.json({ erro: 'Nenhuma rescisão a pagar com chave Pix válida.' }, { status: 400 });
 
   const buf = await planilhaC6Pix(linhas);

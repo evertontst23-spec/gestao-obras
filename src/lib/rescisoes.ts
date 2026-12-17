@@ -8,7 +8,7 @@ export type Rescisao = {
   id: string; funcionarioId: string; nome: string; funcao: string | null; cpf: string | null; pix: string | null;
   admissao: string; desligamento: string; fimContrato: string | null; tipo: string; status: string; observacao: string | null;
   salario: number; itens: ItemResc[]; proventos: number; descontos: number; liquido: number; liquidoCalculado: number; trct: number | null;
-  adiantamentoPago: number; decimo2aPago: number; decimo1aPago: number;
+  adiantamentoPago: number; decimo2aPago: number; decimo1aPago: number; multaPorFora: number;
   fgts: { baseMesesAnteriores: number; baseRescisao: number; depositos: number; multa40: number; mes: number };
 };
 
@@ -131,9 +131,10 @@ export async function calcularRescisoes(supabase: SB, opts: { completa?: boolean
       salario: sal, itens, proventos, descontos, liquidoCalculado: r2(proventos - descontos),
       trct: r.liquido_trct != null ? Number(r.liquido_trct) : null,
       adiantamentoPago: r2(adtoReal), decimo2aPago: r2(dec2aReal), decimo1aPago: r2(pago1),
-      liquido: r.liquido_trct != null ? r2(Number(r.liquido_trct) + (opts.completa ? adtoReal + dec2aReal : 0)) : r2(proventos - descontos),
+      multaPorFora: r2(Number(r.multa_por_fora ?? 0)),
+      liquido: r.liquido_trct != null ? r2(Number(r.liquido_trct) + Number(r.multa_por_fora ?? 0) + (opts.completa ? adtoReal + dec2aReal : 0)) : r2(proventos - descontos),
       // Multa de 40% só quando a empresa encerra antes do prazo; no término normal do contrato a prazo não há multa
-      fgts: { baseMesesAnteriores: r2(baseAnt), baseRescisao: baseResc, depositos, multa40: r.tipo === 'experiencia_termino' ? 0 : r2(depositos * 0.4), mes: r.fgts_mes != null ? Number(r.fgts_mes) : r2(baseResc * 0.08) },
+      fgts: { baseMesesAnteriores: r2(baseAnt), baseRescisao: baseResc, depositos, multa40: r.tipo === 'experiencia_termino' || Number(r.multa_por_fora ?? 0) > 0 ? 0 : r2(depositos * 0.4), mes: r.fgts_mes != null ? Number(r.fgts_mes) : r2(baseResc * 0.08) },
     };
   });
 }

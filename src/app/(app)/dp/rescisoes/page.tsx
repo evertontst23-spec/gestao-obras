@@ -65,7 +65,8 @@ function Extrato({ r }: { r: Rescisao }) {
           <div>
             <div className="text-xs font-semibold uppercase tracking-wide text-sinal-800">Valor final {r.status === 'simulacao' ? '(se fosse desligado)' : 'a pagar por Pix'}</div>
             <div className="font-mono text-sm text-concreto-700">{reais(r.proventos)} que recebe − {reais(r.descontos)} de descontos = {reais(r.liquidoCalculado)}</div>
-            {r.trct != null && <div className="text-xs font-semibold text-sinal-800">✓ Valor oficial da contabilidade: {reais(r.trct)}{Math.abs(r.trct - r.liquidoCalculado) < 0.01 ? ' — bate com a conta acima' : Math.abs(r.trct - r.liquidoCalculado) < 1 ? ` (diferença de arredondamento de ${reais(r.trct - r.liquidoCalculado)})` : ` — ${reais(r.trct - r.liquidoCalculado)} a mais que a conta acima, pelas horas extras de dezembro e médias que a contabilidade incluiu`}</div>}
+            {r.trct != null && <div className="text-xs font-semibold text-sinal-800">✓ Rescisão oficial da contabilidade (TRCT): {reais(r.trct)}{Math.abs(r.trct + r.multaPorFora - r.liquidoCalculado) < 1 ? ' — bate com a conta acima' : ` — ${reais(r.trct + r.multaPorFora - r.liquidoCalculado)} em relação à conta acima (horas extras, médias, salário-família e arredondamentos que a contabilidade inclui)`}</div>}
+            {r.multaPorFora > 0 && <div className="mt-1 rounded bg-atencao-50 px-2 py-1 text-xs font-semibold text-atencao-800">+ Multa do art. 479 paga POR FORA: {reais(r.multaPorFora)}. A contabilidade lançou término normal (admissão registrada 05/11), então a multa não está no TRCT — a CAD paga à parte. Total ao funcionário: {reais(r.trct ?? 0)} + {reais(r.multaPorFora)} = {reais(r.liquido)}.</div>}
           </div>
           <div className="font-mono text-3xl font-bold text-sinal-700">{reais(r.liquido)}</div>
         </div>
@@ -77,6 +78,7 @@ function Extrato({ r }: { r: Rescisao }) {
         {r.fgts.multa40 > 0
           ? <>FGTS do mês {reais(r.fgts.mes)} + multa de 40% de <b>{reais(r.fgts.multa40)}</b>, porque a saída é antes do fim do contrato. </>
           : <>FGTS do mês {reais(r.fgts.mes)}; não tem multa de 40%, porque o contrato terminou no prazo normal. </>}
+        {r.multaPorFora > 0 && <>Como a contabilidade lançou término normal, não há multa de 40% do FGTS na guia. </>}
         Custo total da CAD com ele: <b>{reais(r.liquido + r.fgts.mes + r.fgts.multa40)}</b>.
       </p>
       </div>
@@ -120,7 +122,7 @@ export default async function Rescisoes() {
         </Cartao>
         {aPagar.length > 0 && (<>
           <Cartao className="mb-5 border-2 border-sinal-500" titulo="1. Rescisões a pagar">
-            <SelecaoRescisoes itens={aPagar.map((r) => ({ id: r.id, nome: r.nome, liquido: r.liquido, fgtsMes: r.fgts.mes, multa40: r.fgts.multa40, pix: !!r.pix }))} />
+            <SelecaoRescisoes itens={aPagar.map((r) => ({ id: r.id, nome: r.nome, liquido: r.liquido, fgtsMes: r.fgts.mes, multa40: r.fgts.multa40, pix: !!r.pix, trct: r.trct, porFora: r.multaPorFora }))} />
             <p className="mt-3 text-xs text-concreto-500">Marque só quem vai receber agora: o total, o custo e a planilha do C6 contam apenas os selecionados.</p>
           </Cartao>
           <p className="mb-2 text-xs text-concreto-500">Clique no nome para ver a conta completa.</p>

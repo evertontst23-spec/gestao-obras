@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { reais } from '@/lib/dominio';
 
-type Item = { id: string; nome: string; liquido: number; fgtsMes: number; multa40: number; pix: boolean };
+type Item = { id: string; nome: string; liquido: number; fgtsMes: number; multa40: number; pix: boolean; trct: number | null; porFora: number };
 
 /** Lista das rescisões a pagar com caixinha para escolher quem entra no total e na planilha do C6. */
 export function SelecaoRescisoes({ itens }: { itens: Item[] }) {
@@ -30,7 +30,7 @@ export function SelecaoRescisoes({ itens }: { itens: Item[] }) {
             <li key={i.id}>
               <label className={`flex cursor-pointer items-center gap-2 rounded px-1 py-0.5 hover:bg-concreto-50 ${marcados.has(i.id) ? '' : 'text-concreto-400 line-through'}`}>
                 <input type="checkbox" className="h-4 w-4 accent-teal-700" checked={marcados.has(i.id)} onChange={() => alternar(i.id)} />
-                <span className="flex-1">{i.nome}</span>
+                <span className="flex-1">{i.nome}{i.porFora > 0 && <span className="ml-1 text-xs text-atencao-800">(TRCT {reais(i.trct ?? 0)} + multa por fora {reais(i.porFora)})</span>}</span>
                 <span className="font-mono font-semibold">{reais(i.liquido)}</span>
               </label>
             </li>
@@ -40,6 +40,7 @@ export function SelecaoRescisoes({ itens }: { itens: Item[] }) {
         <table className="mt-3 w-full text-sm">
           <tbody>
             <tr><td className="text-concreto-600">Pix aos funcionários</td><td className="text-right font-mono font-semibold">{reais(soma((i) => i.liquido))}</td></tr>
+            {soma((i) => i.porFora) > 0 && <tr><td className="pl-3 text-xs text-concreto-500">sendo rescisões pela contabilidade (TRCT) {reais(soma((i) => i.liquido - i.porFora))} + multas art. 479 por fora {reais(soma((i) => i.porFora))}</td><td></td></tr>}
             <tr><td className="text-concreto-600">FGTS 8% do mês (guia)</td><td className="text-right font-mono">{reais(soma((i) => i.fgtsMes))}</td></tr>
             <tr><td className="text-concreto-600">Multa 40% do FGTS (guia)</td><td className="text-right font-mono">{reais(soma((i) => i.multa40))}</td></tr>
             <tr className="border-t-2 border-concreto-300 font-bold"><td>Custo total da CAD</td><td className="text-right font-mono text-sinal-700">{reais(soma((i) => i.liquido + i.fgtsMes + i.multa40))}</td></tr>
