@@ -3,7 +3,7 @@ import { avosNoAno, LOTE_1A_PARCELA } from '@/lib/decimo/segunda';
 
 type SB = { from: (t: string) => any }; // eslint-disable-line @typescript-eslint/no-explicit-any
 
-export type ItemResc = { rotulo: string; ref: string; valor: number; tipo: 'provento' | 'desconto' };
+export type ItemResc = { rotulo: string; ref: string; valor: number; tipo: 'provento' | 'desconto'; explica?: string };
 export type Rescisao = {
   id: string; funcionarioId: string; nome: string; funcao: string | null; cpf: string | null; pix: string | null;
   admissao: string; desligamento: string; fimContrato: string | null; tipo: string; status: string; observacao: string | null;
@@ -67,42 +67,42 @@ export async function calcularRescisoes(supabase: SB): Promise<Rescisao[]> {
     const iniMes = adm && adm.slice(0, 7) === mesDesl ? adm : `${mesDesl}-01`;
     const diasSaldo = diasEntre(iniMes, desl) + 1;
     const saldo = r2(diaria * Math.min(30, diasSaldo));
-    itens.push({ rotulo: 'Saldo de salário', ref: `${diasSaldo} dias (R$ ${br(sal)} ÷ 30)`, valor: saldo, tipo: 'provento' });
+    itens.push({ rotulo: 'Saldo de salário', ref: `${diasSaldo} dias × R$ ${br(diaria)}`, valor: saldo, tipo: 'provento', explica: `Os ${diasSaldo} dias trabalhados em dezembro (salário de R$ ${br(sal)} ÷ 30 = R$ ${br(diaria)} por dia).` });
 
     // 13º proporcional do ano (se a 2ª parcela já foi paga, o 13º está quitado e não entra)
     const avos13 = avosNoAno(adm, desl, Number(desl.slice(0, 4)));
     const dec13 = r2(sal / 12 * avos13);
     const dec2aPago = Number(r.decimo_2a_pago ?? 0);
     const pago1 = ((dec1 ?? []) as any[]).filter((d) => d.funcionario_id === r.funcionario_id && !d.removido).reduce((s, d) => s + Number(d.valor), 0); // eslint-disable-line @typescript-eslint/no-explicit-any
-    if (dec2aPago > 0) itens.push({ rotulo: '13º salário', ref: `${avos13}/12 — quitado: 1ª parcela R$ ${br(pago1)} (20/11) + 2ª parcela R$ ${br(dec2aPago)} (18/12)`, valor: 0, tipo: 'provento' });
-    else itens.push({ rotulo: '13º salário proporcional', ref: `${avos13}/12`, valor: dec13, tipo: 'provento' });
+    if (dec2aPago > 0) itens.push({ rotulo: '13º salário', ref: `${avos13}/12`, valor: 0, tipo: 'provento', explica: `Já está todo pago: 1ª parcela R$ ${br(pago1)} em 20/11 e 2ª parcela R$ ${br(dec2aPago)} em 18/12. Não entra de novo.` });
+    else itens.push({ rotulo: '13º salário proporcional', ref: `${avos13}/12`, valor: dec13, tipo: 'provento', explica: `${avos13} mês(es) trabalhado(s) no ano com 15 dias ou mais: R$ ${br(sal)} ÷ 12 × ${avos13}. A 1ª parcela já paga é descontada abaixo.` });
 
     // Férias proporcionais + 1/3
     const avosF = avosFerias(adm, desl);
     const ferias = r2(sal / 12 * avosF);
     if (ferias > 0) {
-      itens.push({ rotulo: 'Férias proporcionais', ref: `${avosF}/12`, valor: ferias, tipo: 'provento' });
-      itens.push({ rotulo: '1/3 constitucional sobre férias', ref: '1/3', valor: r2(ferias / 3), tipo: 'provento' });
+      itens.push({ rotulo: 'Férias proporcionais', ref: `${avosF}/12`, valor: ferias, tipo: 'provento', explica: `${avosF} mês(es) de trabalho desde a admissão: R$ ${br(sal)} ÷ 12 × ${avosF}. Férias que ele não chegou a tirar.` });
+      itens.push({ rotulo: '1/3 de férias', ref: '1/3', valor: r2(ferias / 3), tipo: 'provento', explica: 'Um terço a mais sobre as férias, garantido pela Constituição.' });
     }
 
     // Art. 479 CLT: término antecipado do contrato a termo pelo empregador = metade dos dias que faltavam
     if (r.tipo === 'experiencia_antecipada_empregador' && r.fim_contrato) {
       const faltam = Math.max(0, diasEntre(desl, r.fim_contrato));
-      if (faltam > 0) itens.push({ rotulo: 'Indenização art. 479 CLT', ref: `metade de ${faltam} dia(s) restantes até ${r.fim_contrato.split('-').reverse().join('/')}`, valor: r2(diaria * faltam / 2), tipo: 'provento' });
+      if (faltam > 0) itens.push({ rotulo: 'Multa por sair antes do fim da experiência (art. 479)', ref: `${faltam} dias ÷ 2`, valor: r2(diaria * faltam / 2), tipo: 'provento', explica: `Faltavam ${faltam} dias para o contrato acabar em ${r.fim_contrato.split('-').reverse().join('/')}. A lei manda pagar metade: ${faltam / 2} dias × R$ ${br(diaria)}.` });
     }
 
     // Descontos
     const inssSaldo = inss(saldo, faixas);
-    if (inssSaldo) itens.push({ rotulo: 'INSS sobre saldo de salário', ref: 'progressivo', valor: inssSaldo, tipo: 'desconto' });
+    if (inssSaldo) itens.push({ rotulo: 'INSS sobre o saldo de salário', ref: 'tabela INSS', valor: inssSaldo, tipo: 'desconto', explica: 'Contribuição obrigatória ao INSS sobre os dias trabalhados. Férias e multa não têm INSS.' });
     if (!(dec2aPago > 0)) {
       const inss13 = inss(dec13, faixas);
-      if (inss13) itens.push({ rotulo: 'INSS sobre 13º', ref: 'progressivo', valor: inss13, tipo: 'desconto' });
-      if (pago1) itens.push({ rotulo: '1ª parcela do 13º já paga (20/11)', ref: '', valor: r2(pago1), tipo: 'desconto' });
+      if (inss13) itens.push({ rotulo: 'INSS sobre o 13º', ref: 'tabela INSS', valor: inss13, tipo: 'desconto', explica: 'Contribuição obrigatória ao INSS sobre o 13º.' });
+      if (pago1) itens.push({ rotulo: '1ª parcela do 13º já paga', ref: '20/11', valor: r2(pago1), tipo: 'desconto', explica: 'Ele já recebeu essa parte do 13º em 20/11, então sai do valor.' });
     }
     const adtoAuto = ((adtos ?? []) as any[]).filter((a) => a.funcionario_id === r.funcionario_id && !a.removido // eslint-disable-line @typescript-eslint/no-explicit-any
       && a.pagamentos?.status === 'pago' && String(a.pagamentos?.data_pagamento ?? '').slice(0, 7) === mesDesl).reduce((s, a) => s + Number(a.valor), 0);
     const adtoMes = Number(r.adiantamento_pago ?? 0) > 0 ? Number(r.adiantamento_pago) : adtoAuto;
-    if (adtoMes) itens.push({ rotulo: 'Adiantamento salarial do mês já pago', ref: '18/12', valor: r2(adtoMes), tipo: 'desconto' });
+    if (adtoMes) itens.push({ rotulo: 'Adiantamento de dezembro já pago', ref: '18/12', valor: r2(adtoMes), tipo: 'desconto', explica: 'A quinzena de dezembro (40% do salário) é paga em 18/12, então sai do saldo.' });
 
     const proventos = r2(itens.filter((i) => i.tipo === 'provento').reduce((s, i) => s + i.valor, 0));
     const descontos = r2(itens.filter((i) => i.tipo === 'desconto').reduce((s, i) => s + i.valor, 0));
