@@ -18,9 +18,10 @@ export async function GET(req: Request) {
   const { data: perfil } = await supabase.from('perfis').select('papel, ativo').eq('id', claims.claims.sub).single();
   if (!perfil?.ativo || !['admin', 'rh', 'financeiro'].includes(perfil.papel)) return NextResponse.json({ erro: 'sem permissão' }, { status: 403 });
 
+  const ids = u.searchParams.getAll('id');
   const [a, m, d] = dataPg.split('-');
   const linhas = (await calcularRescisoes(supabase))
-    .filter((r) => r.status === 'a_pagar' && r.pix && r.liquido > 0)
+    .filter((r) => r.status === 'a_pagar' && r.pix && r.liquido > 0 && (!ids.length || ids.includes(r.id)))
     .map((r) => ({ r, ch: chaveC6(r.pix!) }))
     .filter(({ ch }) => ch.tipo !== 'invalida')
     .map(({ r, ch }) => ({ nome: r.nome, chave: ch.chave, valor: r.liquido, data: `${d}/${m}/${a}`, descricao: 'Rescisao contrato de experiencia' }));

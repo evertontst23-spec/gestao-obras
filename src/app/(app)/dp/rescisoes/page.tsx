@@ -5,6 +5,7 @@ import { AbasDP } from '@/components/AbasDP';
 import { reais } from '@/lib/dominio';
 import { BotaoImprimir } from '@/components/BotaoImprimir';
 import { calcularRescisoes, type Rescisao } from '@/lib/rescisoes';
+import { SelecaoRescisoes } from './Selecao';
 
 export const metadata = { title: 'Rescisões' };
 
@@ -119,21 +120,8 @@ export default async function Rescisoes() {
         </Cartao>
         {aPagar.length > 0 && (<>
           <Cartao className="mb-5 border-2 border-sinal-500" titulo="1. Rescisões a pagar">
-            <div className="flex flex-wrap items-end justify-between gap-6">
-              <div>
-                <div className="text-sm text-concreto-600">Total a pagar por Pix aos funcionários</div>
-                <div className="font-mono text-4xl font-bold text-sinal-700">{reais(soma(aPagar, (r) => r.liquido))}</div>
-                <ul className="mt-2 space-y-0.5 text-sm">
-                  {aPagar.map((r) => <li key={r.id} className="flex justify-between gap-6"><span>{r.nome}</span><span className="font-mono font-semibold">{reais(r.liquido)}</span></li>)}
-                </ul>
-                <p className="mt-2 text-xs text-concreto-500">+ FGTS do mês {reais(soma(aPagar, (r) => r.fgts.mes))} e multa de 40% {reais(soma(aPagar, (r) => r.fgts.multa40))} por guia · custo total da CAD: <b>{reais(soma(aPagar, (r) => r.liquido + r.fgts.mes + r.fgts.multa40))}</b></p>
-              </div>
-              <form className="nao-imprimir flex flex-wrap items-end gap-2" action="/dp/rescisoes/c6" method="get">
-                <label><span className="mb-1 block text-xs font-semibold text-concreto-700">Data do pagamento</span>
-                  <input type="date" name="data" defaultValue="2026-12-18" className="entrada w-auto" /></label>
-                <button className="h-[42px] rounded-md bg-teal-700 px-4 py-2 text-sm font-semibold text-white">⬇ Baixar planilha C6 ({aPagar.filter((r) => r.pix).length} Pix)</button>
-              </form>
-            </div>
+            <SelecaoRescisoes itens={aPagar.map((r) => ({ id: r.id, nome: r.nome, liquido: r.liquido, fgtsMes: r.fgts.mes, multa40: r.fgts.multa40, pix: !!r.pix }))} />
+            <p className="mt-3 text-xs text-concreto-500">Marque só quem vai receber agora: o total, o custo e a planilha do C6 contam apenas os selecionados.</p>
           </Cartao>
           <p className="mb-2 text-xs text-concreto-500">Clique no nome para ver a conta completa.</p>
           {aPagar.map((r) => <Extrato key={r.id} r={r} />)}
