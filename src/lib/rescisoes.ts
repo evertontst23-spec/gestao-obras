@@ -42,7 +42,8 @@ function avosFerias(admissao: string, desligamento: string) {
   return (meses % 12) + (sobra >= 15 ? 1 : 0);
 }
 
-export async function calcularRescisoes(supabase: SB): Promise<Rescisao[]> {
+/** completa: mostra a rescisão como se o adiantamento de dezembro e a 2ª parcela do 13º não tivessem sido pagos antes (tudo dentro da rescisão). */
+export async function calcularRescisoes(supabase: SB, opts: { completa?: boolean } = {}): Promise<Rescisao[]> {
   const { data: rs } = await supabase.from('rescisoes').select('*').order('data_desligamento', { ascending: false });
   const lista = (rs ?? []) as Record<string, any>[]; // eslint-disable-line @typescript-eslint/no-explicit-any
   if (!lista.length) return [];
@@ -73,7 +74,8 @@ export async function calcularRescisoes(supabase: SB): Promise<Rescisao[]> {
     // 13º proporcional do ano (se a 2ª parcela já foi paga, o 13º está quitado e não entra)
     const avos13 = avosNoAno(adm, desl, Number(desl.slice(0, 4)));
     const dec13 = r2(sal / 12 * avos13);
-    const dec2aPago = Number(r.decimo_2a_pago ?? 0);
+    const dec2aReal = Number(r.decimo_2a_pago ?? 0);
+    const dec2aPago = opts.completa ? 0 : dec2aReal;
     const pago1 = ((dec1 ?? []) as any[]).filter((d) => d.funcionario_id === r.funcionario_id && !d.removido).reduce((s, d) => s + Number(d.valor), 0); // eslint-disable-line @typescript-eslint/no-explicit-any
     if (dec2aPago > 0) itens.push({ rotulo: '13º salário', ref: `${avos13}/12`, valor: 0, tipo: 'provento', explica: `Já está todo pago: 1ª parcela R$ ${br(pago1)} em 20/11 e 2ª parcela R$ ${br(dec2aPago)} em 18/12. Não entra de novo.` });
     else itens.push({ rotulo: '13º salário proporcional', ref: `${avos13}/12`, valor: dec13, tipo: 'provento', explica: `${avos13} mês(es) trabalhado(s) no ano com 15 dias ou mais: R$ ${br(sal)} ÷ 12 × ${avos13}. A 1ª parcela já paga é descontada abaixo.` });
@@ -105,7 +107,8 @@ export async function calcularRescisoes(supabase: SB): Promise<Rescisao[]> {
     }
     const adtoAuto = ((adtos ?? []) as any[]).filter((a) => a.funcionario_id === r.funcionario_id && !a.removido // eslint-disable-line @typescript-eslint/no-explicit-any
       && a.pagamentos?.status === 'pago' && String(a.pagamentos?.data_pagamento ?? '').slice(0, 7) === mesDesl).reduce((s, a) => s + Number(a.valor), 0);
-    const adtoMes = Number(r.adiantamento_pago ?? 0) > 0 ? Number(r.adiantamento_pago) : adtoAuto;
+    const adtoReal = Number(r.adiantamento_pago ?? 0) > 0 ? Number(r.adiantamento_pago) : adtoAuto;
+    const adtoMes = opts.completa ? 0 : adtoReal;
     if (adtoMes) itens.push({ rotulo: 'Adiantamento de dezembro já pago', ref: '18/12', valor: r2(adtoMes), tipo: 'desconto', explica: 'A quinzena de dezembro (40% do salário) é paga em 18/12, então sai do saldo.' });
 
     const proventos = r2(itens.filter((i) => i.tipo === 'provento').reduce((s, i) => s + i.valor, 0));
@@ -127,8 +130,8 @@ export async function calcularRescisoes(supabase: SB): Promise<Rescisao[]> {
       admissao: adm, desligamento: desl, fimContrato: r.fim_contrato, tipo: r.tipo, status: r.status, observacao: r.observacao,
       salario: sal, itens, proventos, descontos, liquidoCalculado: r2(proventos - descontos),
       trct: r.liquido_trct != null ? Number(r.liquido_trct) : null,
-      adiantamentoPago: r2(adtoMes), decimo2aPago: r2(dec2aPago), decimo1aPago: r2(pago1),
-      liquido: r.liquido_trct != null ? Number(r.liquido_trct) : r2(proventos - descontos),
+      adiantamentoPago: r2(adtoReal), decimo2aPago: r2(dec2aReal), decimo1aPago: r2(pago1),
+      liquido: r.liquido_trct != null ? r2(Number(r.liquido_trct) + (opts.completa ? adtoReal + dec2aReal : 0)) : r2(proventos - descontos),
       // Multa de 40% só quando a empresa encerra antes do prazo; no término normal do contrato a prazo não há multa
       fgts: { baseMesesAnteriores: r2(baseAnt), baseRescisao: baseResc, depositos, multa40: r.tipo === 'experiencia_termino' ? 0 : r2(depositos * 0.4), mes: r.fgts_mes != null ? Number(r.fgts_mes) : r2(baseResc * 0.08) },
     };
