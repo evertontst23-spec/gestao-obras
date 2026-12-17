@@ -7,7 +7,7 @@ export type ItemResc = { rotulo: string; ref: string; valor: number; tipo: 'prov
 export type Rescisao = {
   id: string; funcionarioId: string; nome: string; funcao: string | null; cpf: string | null; pix: string | null;
   admissao: string; desligamento: string; fimContrato: string | null; tipo: string; status: string; observacao: string | null;
-  salario: number; itens: ItemResc[]; proventos: number; descontos: number; liquido: number;
+  salario: number; itens: ItemResc[]; proventos: number; descontos: number; liquido: number; liquidoCalculado: number; trct: number | null;
   fgts: { baseMesesAnteriores: number; baseRescisao: number; depositos: number; multa40: number };
 };
 
@@ -85,6 +85,9 @@ export async function calcularRescisoes(supabase: SB): Promise<Rescisao[]> {
       itens.push({ rotulo: '1/3 de férias', ref: '1/3', valor: r2(ferias / 3), tipo: 'provento', explica: 'Um terço a mais sobre as férias, garantido pela Constituição.' });
     }
 
+    // Salário-família (informado no TRCT)
+    if (Number(r.salario_familia ?? 0) > 0) itens.push({ rotulo: 'Salário-família', ref: 'dependente', valor: r2(Number(r.salario_familia)), tipo: 'provento', explica: 'Cota por filho, paga junto com o salário (não tem INSS).' });
+
     // Art. 479 CLT: término antecipado do contrato a termo pelo empregador = metade dos dias que faltavam
     if (r.tipo === 'experiencia_antecipada_empregador' && r.fim_contrato) {
       const faltam = Math.max(0, diasEntre(desl, r.fim_contrato));
@@ -121,7 +124,9 @@ export async function calcularRescisoes(supabase: SB): Promise<Rescisao[]> {
     return {
       id: r.id, funcionarioId: r.funcionario_id, nome: f.nome ?? '—', funcao: f.funcao_nome ?? null, cpf: f.cpf ?? null, pix: f.pix ?? null,
       admissao: adm, desligamento: desl, fimContrato: r.fim_contrato, tipo: r.tipo, status: r.status, observacao: r.observacao,
-      salario: sal, itens, proventos, descontos, liquido: r2(proventos - descontos),
+      salario: sal, itens, proventos, descontos, liquidoCalculado: r2(proventos - descontos),
+      trct: r.liquido_trct != null ? Number(r.liquido_trct) : null,
+      liquido: r.liquido_trct != null ? Number(r.liquido_trct) : r2(proventos - descontos),
       // Multa de 40% só quando a empresa encerra antes do prazo; no término normal do contrato a prazo não há multa
       fgts: { baseMesesAnteriores: r2(baseAnt), baseRescisao: baseResc, depositos, multa40: r.tipo === 'experiencia_termino' ? 0 : r2(depositos * 0.4) },
     };
