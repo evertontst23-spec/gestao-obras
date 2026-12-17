@@ -58,8 +58,7 @@ export async function calcularSegundaParcela(supabase: SB): Promise<Linha2a[]> {
   type CC = { funcionario_id: string; bruto: number; media_horas: number; adiantamento_descontado: number; inss: number; liquido: number; ajuste: number; observacao: string | null };
   const { data: ccData } = await supabase.from('decimo_2a_contracheques').select('funcionario_id, bruto, media_horas, adiantamento_descontado, inss, liquido, ajuste, observacao').eq('ano', ANO);
   const cc = new Map(((ccData ?? []) as CC[]).filter((c) => !FORA_DA_2A[c.funcionario_id]).map((c) => [c.funcionario_id, c]));
-  // Quem tem contracheque mas não recebeu a 1ª parcela (ex.: admitido em dezembro) entra com 1ª = 0
-  for (const id of cc.keys()) if (!pagos.some((p) => p.funcionario_id === id)) pagos.push({ funcionario_id: id, valor: 0, descricao: null, removido: false });
+  // Só entra quem recebeu a 1ª parcela no sistema; contracheque de quem não está na lista é ignorado
   if (!pagos.length) return [];
 
   const ids = [...new Set(pagos.map((p) => p.funcionario_id))];
