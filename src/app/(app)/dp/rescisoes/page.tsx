@@ -9,6 +9,7 @@ import { calcularRescisoes } from '@/lib/rescisoes';
 export const metadata = { title: 'Rescisões' };
 
 const TIPOS: Record<string, string> = {
+  experiencia_termino: 'Término normal do contrato de experiência (sem multa art. 479 e sem multa de 40% do FGTS)',
   experiencia_antecipada_empregador: 'Término antecipado do contrato de experiência pela empresa (art. 479 CLT)',
 };
 const dataBr = (s: string | null) => (s ? s.split('-').reverse().join('/') : '—');
@@ -119,7 +120,7 @@ export default async function Rescisoes() {
               </table>
             </div>
             <p className="mt-3 text-xs text-concreto-500">
-              FGTS (recolhido pela empresa): depósitos {reais(r.fgts.depositos)} (8% de {reais(r.fgts.baseMesesAnteriores)} dos meses anteriores + {reais(r.fgts.baseRescisao)} da rescisão) · <b>multa de 40% a recolher: {reais(r.fgts.multa40)}</b>.
+              FGTS (recolhido pela empresa): depósitos {reais(r.fgts.depositos)} (8% de {reais(r.fgts.baseMesesAnteriores)} dos meses anteriores + {reais(r.fgts.baseRescisao)} da rescisão) · {r.fgts.multa40 > 0 ? <b>multa de 40% a recolher: {reais(r.fgts.multa40)}</b> : <b>sem multa de 40% (término normal do contrato)</b>}.
               Não há aviso prévio (contrato a prazo). {r.observacao?.startsWith('SIMULAÇÃO') ? 'Multa do art. 479 = metade dos dias que faltavam para o fim do contrato.' : 'Quinzena de dezembro e 2ª parcela do 13º não foram pagas e já estão incluídas no saldo e no 13º acima.'}
             </p>
           </Cartao>

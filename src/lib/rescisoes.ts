@@ -122,7 +122,8 @@ export async function calcularRescisoes(supabase: SB): Promise<Rescisao[]> {
       id: r.id, funcionarioId: r.funcionario_id, nome: f.nome ?? '—', funcao: f.funcao_nome ?? null, cpf: f.cpf ?? null, pix: f.pix ?? null,
       admissao: adm, desligamento: desl, fimContrato: r.fim_contrato, tipo: r.tipo, status: r.status, observacao: r.observacao,
       salario: sal, itens, proventos, descontos, liquido: r2(proventos - descontos),
-      fgts: { baseMesesAnteriores: r2(baseAnt), baseRescisao: baseResc, depositos, multa40: r2(depositos * 0.4) },
+      // Multa de 40% só quando a empresa encerra antes do prazo; no término normal do contrato a prazo não há multa
+      fgts: { baseMesesAnteriores: r2(baseAnt), baseRescisao: baseResc, depositos, multa40: r.tipo === 'experiencia_termino' ? 0 : r2(depositos * 0.4) },
     };
   });
 }
