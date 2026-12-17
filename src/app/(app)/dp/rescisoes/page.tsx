@@ -64,7 +64,7 @@ function Extrato({ r }: { r: Rescisao }) {
           <div>
             <div className="text-xs font-semibold uppercase tracking-wide text-sinal-800">Valor final {r.status === 'simulacao' ? '(se fosse desligado)' : 'a pagar por Pix'}</div>
             <div className="font-mono text-sm text-concreto-700">{reais(r.proventos)} que recebe − {reais(r.descontos)} de descontos = {reais(r.liquidoCalculado)}</div>
-            {r.trct != null && <div className="text-xs font-semibold text-sinal-800">✓ Valor oficial do TRCT da contabilidade{Math.abs(r.trct - r.liquidoCalculado) >= 0.01 ? ` (diferença de arredondamento de ${reais(r.trct - r.liquidoCalculado)})` : ' — bate com o cálculo'}</div>}
+            {r.trct != null && <div className="text-xs font-semibold text-sinal-800">✓ Valor oficial da contabilidade: {reais(r.trct)}{Math.abs(r.trct - r.liquidoCalculado) < 0.01 ? ' — bate com a conta acima' : Math.abs(r.trct - r.liquidoCalculado) < 1 ? ` (diferença de arredondamento de ${reais(r.trct - r.liquidoCalculado)})` : ` — ${reais(r.trct - r.liquidoCalculado)} a mais que a conta acima, pelas horas extras de dezembro e médias que a contabilidade incluiu`}</div>}
           </div>
           <div className="font-mono text-3xl font-bold text-sinal-700">{reais(r.liquido)}</div>
         </div>
