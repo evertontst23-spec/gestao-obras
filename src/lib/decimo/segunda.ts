@@ -15,6 +15,7 @@ export const FORA_DA_2A: Record<string, string> = {
   '027f7744-3851-44f8-b2a2-0a8ff76c20c8': 'Gerson — desligamento 18/12 (13º na rescisão)',
   'b591fd23-23a5-43a8-a9ab-ac40786a52d9': 'José da Conceição — desligamento 19/12 (13º na rescisão)',
   '8594843d-afde-4095-bbda-a0c63d4be2bb': 'José Sanildo — desligamento 18/12 (13º na rescisão)',
+  'a283a793-a6af-4715-9262-932490164d6b': 'Alexandro — desligamento 19/12 (13º na rescisão)',
 };
 
 export type Linha2a = {
