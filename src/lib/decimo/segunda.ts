@@ -12,7 +12,6 @@ export const FORA_DA_2A: Record<string, string> = {
   '9923a8f4-8a2e-4857-81de-9a7fe75108be': 'Guilherme Vinicius — desligamento 18/12 (13º na rescisão)',
   '8419bd7d-13e5-4e07-a193-5783f91fd8c9': 'Carlos Daniel — desligamento 18/12 (13º na rescisão)',
   '895aa46b-fab3-4f84-8551-54ad21ca51ed': 'Carlos Eduardo — desligamento 19/12 (13º na rescisão)',
-  'f79691f3-0586-479c-aa62-e5dd6a807576': 'Edivaldo — desligamento 19/12 (13º na rescisão)',
   '027f7744-3851-44f8-b2a2-0a8ff76c20c8': 'Gerson — desligamento 18/12 (13º na rescisão)',
   'b591fd23-23a5-43a8-a9ab-ac40786a52d9': 'José da Conceição — desligamento 19/12 (13º na rescisão)',
   '8594843d-afde-4095-bbda-a0c63d4be2bb': 'José Sanildo — desligamento 18/12 (13º na rescisão)',
