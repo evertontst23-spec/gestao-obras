@@ -114,6 +114,18 @@ export async function quitarPagamento(_: EstadoAcao, f: FormData): Promise<Estad
   return { ok: 'Pagamento registrado como pago. As contas foram baixadas no financeiro.' };
 }
 
+/** Atalho: fecha (gera as contas por empresa e por obra) e já marca tudo como pago na data informada. */
+export async function fecharEQuitarPagamento(_: EstadoAcao, f: FormData): Promise<EstadoAcao> {
+  const supabase = await criarClienteServidor();
+  const id = txt(f, 'id');
+  const { error: e1 } = await supabase.rpc('pagamento_fechar', { p_pagamento: id });
+  if (e1) return { erro: mensagemErro(e1) };
+  const { error: e2 } = await supabase.rpc('pagamento_quitar', { p_pagamento: id, p_data: txt(f, 'data') });
+  if (e2) { atualizar(id); return { erro: `Fechou e lançou no financeiro, mas não marcou como pago: ${mensagemErro(e2)}` }; }
+  atualizar(id);
+  return { ok: 'Pagamento fechado e marcado como pago. As contas das obras e dos funcionários foram baixadas no financeiro.' };
+}
+
 export async function reabrirPagamento(_: EstadoAcao, f: FormData): Promise<EstadoAcao> {
   const supabase = await criarClienteServidor();
   const id = txt(f, 'id');

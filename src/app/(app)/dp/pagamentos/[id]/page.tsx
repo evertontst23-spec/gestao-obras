@@ -8,7 +8,7 @@ import { BotaoImprimir } from '@/components/BotaoImprimir';
 import { Botao, FormAcao } from '@/components/formulario';
 import { reais } from '@/lib/dominio';
 import { data, dataHora, hojeISO } from '@/lib/formato';
-import { cancelarPagamento, fecharPagamento, gerarLinhas, quitarPagamento, reabrirPagamento, recarregarPagamento, salvarItem } from '../acoes';
+import { cancelarPagamento, fecharEQuitarPagamento, fecharPagamento, gerarLinhas, quitarPagamento, reabrirPagamento, recarregarPagamento, salvarItem } from '../acoes';
 import { BENEFICIO, CAT_PAG, STATUS_PAG, TIPO_PAG } from '../comum';
 import { Fechamentos, type PagResumo } from '../../folha/Fechamentos';
 import { FuncionariosPagamento } from '../FuncionariosPagamento';
@@ -123,8 +123,13 @@ export default async function Pagamento({ params, searchParams }: { params: Prom
             <div className="min-w-0 max-w-2xl text-sm"><p className="font-semibold text-concreto-900">Confira os valores abaixo.</p>
               <p className="mt-0.5 text-concreto-500">Clique numa obra para ver e editar cada funcionário. Quando estiver tudo certo, feche: o sistema cria as contas a pagar (uma por empresa e uma por obra para os funcionários).</p></div>
             {rh && itens.length > 0 && (
-              <FormAcao acao={fecharPagamento}><input type="hidden" name="id" value={p.id} />
-                <Botao className="h-10 px-4">Fechar e lançar no financeiro</Botao></FormAcao>)}
+              <div className="flex flex-wrap items-end gap-2">
+                <FormAcao acao={fecharPagamento}><input type="hidden" name="id" value={p.id} />
+                  <Botao className="h-[42px] px-4">Fechar e lançar no financeiro</Botao></FormAcao>
+                <FormAcao acao={fecharEQuitarPagamento} className="flex flex-wrap items-end gap-2"><input type="hidden" name="id" value={p.id} />
+                  <Campo rotulo="Já pago em"><input type="date" name="data" required defaultValue={p.data_pagamento <= hojeISO() ? p.data_pagamento : hojeISO()} max={hojeISO()} className="entrada w-auto" /></Campo>
+                  <Botao variante="sucesso" className="h-[42px] px-4">Fechar e marcar como pago</Botao></FormAcao>
+              </div>)}
           </>)}
           {st === 'fechado' && (<>
             <div className="min-w-0 max-w-xl text-sm"><p className="font-semibold text-concreto-900">Fechado — falta pagar {reais(n(p.total))}.</p>
