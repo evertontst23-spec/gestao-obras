@@ -4,7 +4,7 @@ import { reais } from '@/lib/dominio';
 import { segurarFuncionario, devolverFuncionario } from './acoes';
 
 type SB = { from: (t: string) => any }; // eslint-disable-line @typescript-eslint/no-explicit-any
-type Linha = { funcionario_id: string | null; valor: number; funcionarios: { nome: string; ativo: boolean } | null; obras: { codigo: string } | null; empregadores: { nome: string } | null };
+type Linha = { funcionario_id: string | null; valor: number; categoria: string; destino: 'empresa' | 'funcionario'; descricao: string | null; funcionarios: { nome: string; ativo: boolean } | null; obras: { codigo: string } | null; empregadores: { nome: string } | null };
 const n = (v: unknown) => Number(v ?? 0);
 
 /**
@@ -14,17 +14,25 @@ const n = (v: unknown) => Number(v ?? 0);
 export async function FuncionariosPagamento({ supabase, pagamentoId, separadoDe, status, rh, titulo }:
   { supabase: SB; pagamentoId: string; separadoDe: string | null; status: string; rh: boolean; titulo?: string }) {
   const { data } = await supabase.from('pagamento_itens')
-    .select('funcionario_id, valor, funcionarios(nome, ativo), obras(codigo), empregadores(nome)')
+    .select('funcionario_id, valor, categoria, destino, descricao, funcionarios(nome, ativo), obras(codigo), empregadores(nome)')
     .eq('pagamento_id', pagamentoId).eq('removido', false);
   const linhas = (data ?? []) as unknown as Linha[];
 
-  // uma entrada por funcionário (linhas de empresa/taxa, sem funcionário, ficam de fora desta lista)
-  const porFunc = new Map<string, { nome: string; ativo: boolean; onde: string; total: number }>();
+  // uma entrada por funcionário cadastrado (linhas de empresa/taxa ficam de fora)
+  const porFunc = new Map<string, { nome: string; ativo: boolean; onde: string; total: number; avulso?: boolean }>();
   for (const i of linhas) {
-    if (!i.funcionario_id) continue;
-    const g = porFunc.get(i.funcionario_id) ?? { nome: i.funcionarios?.nome ?? '—', ativo: i.funcionarios?.ativo ?? true, onde: i.obras?.codigo ?? i.empregadores?.nome ?? 'sem obra', total: 0 };
-    g.total += n(i.valor);
-    porFunc.set(i.funcionario_id, g);
+    if (i.funcionario_id) {
+      const g = porFunc.get(i.funcionario_id) ?? { nome: i.funcionarios?.nome ?? '—', ativo: i.funcionarios?.ativo ?? true, onde: i.obras?.codigo ?? i.empregadores?.nome ?? 'sem obra', total: 0 };
+      g.total += n(i.valor);
+      porFunc.set(i.funcionario_id, g);
+    } else if (i.destino === 'funcionario' && i.categoria !== 'taxa') {
+      // Pagamento avulso (empreteiro, diarista) sem cadastro: agrupa pelo nome no começo da descrição
+      const nome = (i.descricao ?? '').split(/ [—(]/)[0].trim() || 'Pagamento avulso';
+      const chave = `avulso:${nome.toLowerCase()}`;
+      const g = porFunc.get(chave) ?? { nome, ativo: true, onde: 'sem cadastro', total: 0, avulso: true };
+      g.total += n(i.valor);
+      porFunc.set(chave, g);
+    }
   }
   const gente = [...porFunc.entries()].sort((a, b) => a[1].nome.localeCompare(b[1].nome));
   if (!gente.length) return null;
@@ -52,7 +60,7 @@ export async function FuncionariosPagamento({ supabase, pagamentoId, separadoDe,
             </div>
             <div className="flex items-center gap-3">
               <b className="font-mono">{reais(g.total)}</b>
-              {pode && (ehSeg ? (
+              {pode && !g.avulso && (ehSeg ? (
                 <FormAcao acao={devolverFuncionario}><input type="hidden" name="id" value={pagamentoId} /><input type="hidden" name="funcionario_id" value={fid} />
                   <Botao variante="secundario" className="px-3 py-1 text-xs">← devolver</Botao></FormAcao>
               ) : (
