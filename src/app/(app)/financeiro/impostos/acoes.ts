@@ -2,9 +2,8 @@
 
 import { revalidatePath } from 'next/cache';
 import { criarClienteServidor } from '@/lib/supabase/server';
-import { mensagemErro } from '@/lib/acoes';
+import { mensagemErro, type EstadoAcao } from '@/lib/acoes';
 
-type EstadoAcao = { ok?: string; erro?: string };
 const txt = (f: FormData, k: string) => (f.get(k) ?? '').toString().trim();
 const num = (f: FormData, k: string) => { const v = txt(f, k).replace(/\./g, '').replace(',', '.'); return v ? Number(v) : NaN; };
 
