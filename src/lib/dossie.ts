@@ -49,10 +49,6 @@ export const PASTAS: Pasta[] = [
   { id: 'contracheques', titulo: 'Contracheques', slots: [
     { tipo: 'Adiantamento (recibo)', rotulo: 'Adiantamento (quinzena / dia 20)', varios: true, competencia: true },
     { tipo: 'Fechamento mensal', rotulo: 'Fechamento mensal (saldo / dia 05)', varios: true, competencia: true },
-    { tipo: 'Contracheque', rotulo: 'Contracheque mensal (contabilidade)', varios: true, competencia: true },
-    { tipo: 'Holerite', rotulo: 'Holerite / recibo de pagamento', varios: true, competencia: true },
-    { tipo: 'Férias (recibo)', rotulo: 'Recibo de férias', varios: true, competencia: true },
-    { tipo: '13º (recibo)', rotulo: 'Recibo de 13º', varios: true, competencia: true },
   ] },
   { id: 'desligamento', titulo: 'Desligamento', slots: [
     { tipo: 'Pedido/aviso de desligamento', rotulo: 'Pedido de demissão / aviso prévio', so_desligado: true },
