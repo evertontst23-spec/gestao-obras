@@ -86,7 +86,16 @@ export async function reativarFuncionario(_: EstadoAcao, f: FormData): Promise<E
   return { ok: 'Funcionário reativado.' };
 }
 export async function registrarDocumento(c: Record<string, string | null>): Promise<EstadoAcao> {
-  const d = { funcionario_id: c.funcionario_id!, tipo: c.tipo ?? 'Outro', descricao: c.descricao, emissao: c.emissao,
+  // Competência (YYYY-MM): grava como descrição legível (ex.: "Nov/2026") e usa como data de emissão
+  const MESES = ['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
+  let descricao = c.descricao ?? null, emissao = c.emissao ?? null;
+  if (c.competencia_mes && /^\d{4}-\d{2}$/.test(c.competencia_mes)) {
+    const [a, m] = c.competencia_mes.split('-');
+    const rot = `${MESES[Number(m)-1][0].toUpperCase()+MESES[Number(m)-1].slice(1)}/${a}`;
+    descricao = descricao ? `${rot} — ${descricao}` : rot;
+    emissao = emissao ?? `${c.competencia_mes}-01`;
+  }
+  const d = { funcionario_id: c.funcionario_id!, tipo: c.tipo ?? 'Outro', descricao, emissao,
     validade: c.validade, caminho: c.caminho, tipo_mime: c.tipo_mime };
   if (!d.funcionario_id || !d.caminho) return { erro: 'Anexe o arquivo do documento.' };
   const supabase = await criarClienteServidor();

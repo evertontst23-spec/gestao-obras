@@ -8,6 +8,7 @@ export type Slot = {
   sistema?: 'foto' | 'epi' | 'os' | 'biometria';   // preenchido pelo próprio sistema
   varios?: boolean;             // aceita vários arquivos (não substitui o anterior)
   so_desligado?: boolean;
+  competencia?: boolean;        // pede o mês (ex.: contracheque mensal)
 };
 export type Pasta = { id: string; titulo: string; slots: Slot[] };
 
@@ -44,6 +45,12 @@ export const PASTAS: Pasta[] = [
   { id: 'saude', titulo: 'Saúde', slots: [
     { tipo: 'ASO periódico', rotulo: 'ASO periódico / mudança de função', validade: true, varios: true },
     { tipo: 'Atestado', rotulo: 'Atestados (cópias)', varios: true },
+  ] },
+  { id: 'contracheques', titulo: 'Contracheques', slots: [
+    { tipo: 'Contracheque', rotulo: 'Contracheque mensal', varios: true, competencia: true },
+    { tipo: 'Holerite', rotulo: 'Holerite / recibo de pagamento', varios: true, competencia: true },
+    { tipo: 'Férias (recibo)', rotulo: 'Recibo de férias', varios: true, competencia: true },
+    { tipo: '13º (recibo)', rotulo: 'Recibo de 13º', varios: true, competencia: true },
   ] },
   { id: 'desligamento', titulo: 'Desligamento', slots: [
     { tipo: 'Pedido/aviso de desligamento', rotulo: 'Pedido de demissão / aviso prévio', so_desligado: true },

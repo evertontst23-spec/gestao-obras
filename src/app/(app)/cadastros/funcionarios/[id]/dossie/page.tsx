@@ -120,7 +120,8 @@ export default async function Dossie({ params }: { params: Promise<{ id: string 
                                 ) : (
                                   <UploadArquivo pasta={`rh/${id}`} acao={registrarDocumento} rotuloBotao="Guardar na pasta">
                                     <input type="hidden" name="funcionario_id" value={id} /><input type="hidden" name="tipo" value={s.tipo} />
-                                    {s.varios && <input name="descricao" className="entrada" placeholder="Descrição (opcional)" />}
+                                    {s.competencia && <label className="block text-[10px] text-concreto-500">Mês de competência<input type="month" name="competencia_mes" required className="entrada w-full" /></label>}
+                                    {s.varios && !s.competencia && <input name="descricao" className="entrada" placeholder="Descrição (opcional)" />}
                                     {s.validade && <div className="grid grid-cols-2 gap-1">
                                       <label className="text-[10px] text-concreto-500">Emissão<input type="date" name="emissao" className="entrada" /></label>
                                       <label className="text-[10px] text-concreto-500">Validade<input type="date" name="validade" className="entrada" /></label></div>}
