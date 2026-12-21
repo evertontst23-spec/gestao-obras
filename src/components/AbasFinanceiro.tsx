@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { obterSessao } from '@/lib/sessao';
-export async function AbasFinanceiro({ atual }: { atual: 'painel' | 'lanc' | 'wellington' | 'bm' | 'cc' | 'notas' | 'transf' | 'restrito' | 'reemb' }) {
+export async function AbasFinanceiro({ atual }: { atual: 'painel' | 'lanc' | 'wellington' | 'bm' | 'cc' | 'notas' | 'transf' | 'restrito' | 'reemb' | 'impostos' }) {
   const { supabase } = await obterSessao();
   const { data: ve } = await supabase.rpc('ve_restrito');
   const abas = [['painel', 'Fluxo de caixa', '/financeiro'], ['lanc', 'Contas a pagar e receber', '/financeiro/lancamentos'], ['wellington', 'Painel Wellington', '/financeiro/wellington'], ['notas', 'Notas e despesas', '/financeiro/notas'], ['reemb', 'Reembolsos', '/financeiro/reembolsos'], ['cc', 'Centro de custo por obra', '/financeiro/centro-custo'], ['transf', 'Transferência entre obras', '/financeiro/transferencias'], ['bm', 'Medições (BM)', '/financeiro/medicoes'], ['impostos', 'Impostos', '/financeiro/impostos']];

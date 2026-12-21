@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { exigirPapel } from '@/lib/sessao';
 import { Cabecalho, Cartao, Indicador, Selo, Vazio } from '@/components/ui';
 import { AbasFinanceiro } from '@/components/AbasFinanceiro';
-import { FormAcao, Botao, Campo } from '@/components/forms';
+import { FormAcao, Botao } from '@/components/formulario';
 import { reais } from '@/lib/dominio';
 import { hojeISO } from '@/lib/formato';
 import { registrarImposto, marcarImpostoPago, reabrirImposto, cancelarImposto } from './acoes';
@@ -59,16 +59,16 @@ export default async function Impostos({ searchParams }: { searchParams: Promise
 
       <Cartao titulo="Lançar novo imposto" className="mb-5">
         <FormAcao acao={registrarImposto} className="grid grid-cols-1 gap-3 sm:grid-cols-6">
-          <Campo rotulo="Tipo" className="sm:col-span-2">
+          <label className="block text-xs font-semibold text-concreto-700 sm:col-span-2">Tipo
             <select name="tipo" required className="entrada">
               {Object.entries(TIPO).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
             </select>
-          </Campo>
-          <Campo rotulo="Competência (mês)"><input type="month" name="competencia" required defaultValue={hoje.slice(0, 7)} className="entrada" /></Campo>
-          <Campo rotulo="Vencimento"><input type="date" name="vencimento" required className="entrada" /></Campo>
-          <Campo rotulo="Valor (R$)"><input name="valor" required inputMode="decimal" placeholder="0,00" className="entrada" /></Campo>
-          <Campo rotulo="Nº do documento (opcional)" className="sm:col-span-2"><input name="numero_documento" className="entrada" placeholder="Nº da DARF, código de barras…" /></Campo>
-          <Campo rotulo="Observações" className="sm:col-span-4"><input name="observacoes" className="entrada" placeholder="Qualquer anotação (opcional)" /></Campo>
+          </label>
+          <label className="block text-xs font-semibold text-concreto-700">Competência (mês)<input type="month" name="competencia" required defaultValue={hoje.slice(0, 7)} className="entrada" /></label>
+          <label className="block text-xs font-semibold text-concreto-700">Vencimento<input type="date" name="vencimento" required className="entrada" /></label>
+          <label className="block text-xs font-semibold text-concreto-700">Valor (R$)<input name="valor" required inputMode="decimal" placeholder="0,00" className="entrada" /></label>
+          <label className="block text-xs font-semibold text-concreto-700 sm:col-span-2">Nº do documento (opcional)<input name="numero_documento" className="entrada" placeholder="Nº da DARF, código de barras…" /></label>
+          <label className="block text-xs font-semibold text-concreto-700 sm:col-span-4">Observações<input name="observacoes" className="entrada" placeholder="Qualquer anotação (opcional)" /></label>
           <div className="sm:col-span-6"><Botao className="h-10 px-4">Lançar imposto</Botao></div>
         </FormAcao>
       </Cartao>
@@ -105,8 +105,8 @@ export default async function Impostos({ searchParams }: { searchParams: Promise
                           <details><summary className="cursor-pointer font-semibold text-sinal-700">Marcar como pago</summary>
                             <FormAcao acao={marcarImpostoPago} className="mt-2 flex flex-wrap items-end gap-2">
                               <input type="hidden" name="id" value={i.id} />
-                              <Campo rotulo="Pago em"><input type="date" name="pago_em" required defaultValue={hoje} max={hoje} className="entrada w-auto" /></Campo>
-                              <Campo rotulo="Valor pago (se diferente)"><input name="valor_pago" inputMode="decimal" placeholder={String(i.valor).replace('.', ',')} className="entrada w-28" /></Campo>
+                              <label className="block text-xs font-semibold text-concreto-700">Pago em<input type="date" name="pago_em" required defaultValue={hoje} max={hoje} className="entrada w-auto" /></label>
+                              <label className="block text-xs font-semibold text-concreto-700">Valor pago (se diferente)<input name="valor_pago" inputMode="decimal" placeholder={String(i.valor).replace('.', ',')} className="entrada w-28" /></label>
                               <Botao variante="sucesso" className="h-[42px] px-3">Confirmar</Botao>
                             </FormAcao>
                           </details>

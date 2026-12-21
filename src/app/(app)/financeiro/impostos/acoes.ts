@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { criarClienteServidor } from '@/lib/supabase/server';
-import { mensagemErro } from '@/lib/erros';
+import { mensagemErro } from '@/lib/acoes';
 
 type EstadoAcao = { ok?: string; erro?: string };
 const txt = (f: FormData, k: string) => (f.get(k) ?? '').toString().trim();
