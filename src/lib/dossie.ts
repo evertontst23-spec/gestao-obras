@@ -78,7 +78,7 @@ export function docsDoSlot(s: Slot, docs: Doc[]) {
 export function slotPreenchido(s: Slot, docs: Doc[], x: Extra) {
   if (s.sistema === 'foto') return x.foto || docsDoSlot(s, docs).length > 0;
   if (s.sistema === 'epi') return x.epi > 0 || docsDoSlot(s, docs).length > 0;
-  if (s.sistema === 'os') return x.os;
+  if (s.sistema === 'os') return x.os || docsDoSlot(s, docs).length > 0;
   if (s.sistema === 'biometria') return x.biometria;
   return docsDoSlot(s, docs).length > 0;
 }

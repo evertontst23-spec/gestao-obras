@@ -101,7 +101,7 @@ export default async function Dossie({ params }: { params: Promise<{ id: string 
                         <div className="flex flex-1 flex-col gap-1 p-2">
                           <div className="font-semibold leading-tight">{s.rotulo}{s.obrigatorio && <span className="text-atraso-700"> *</span>}</div>
                           <div className="text-[11px] text-concreto-500">
-                            {s.sistema === 'epi' && x.epi > 0 ? `${x.epi} entrega(s) no sistema` : s.sistema === 'os' ? (osAtual ? `OS-${String(osAtual.numero).padStart(4, '0')}${osAtual.ciencia_em ? ' assinada' : ' sem ciência'}` : 'não emitida')
+                            {s.sistema === 'epi' && x.epi > 0 ? `${x.epi} entrega(s) no sistema` : s.sistema === 'os' ? (osAtual ? `OS-${String(osAtual.numero).padStart(4, '0')}${osAtual.ciencia_em ? ' assinada' : ' sem ciência'}` : (ds.length ? `anexada manualmente — ${ds[0].validade ? `validade ${data(ds[0].validade)}` : data(ds[0].criado_em.slice(0, 10))}` : 'não emitida'))
                               : s.sistema === 'biometria' ? (x.biometria ? 'consentimento registrado' : 'sem consentimento')
                               : s.sistema === 'foto' && x.foto && !ds.length ? 'da biometria / ficha'
                               : ds.length ? `${ds.length > 1 ? `${ds.length} arquivos • ` : ''}${ds[0].validade ? `validade ${data(ds[0].validade)}` : `anexado ${data(ds[0].criado_em.slice(0, 10))}`}` : '—'}
@@ -109,7 +109,7 @@ export default async function Dossie({ params }: { params: Promise<{ id: string 
                           {venc && <span className="w-fit rounded bg-atraso-50 px-1.5 font-semibold text-atraso-700">vencido</span>}
                           {breve && <span className="w-fit rounded bg-atencao-50 px-1.5 font-semibold text-atencao-700">vence em breve</span>}
                           {ds.length > 1 && <div className="nao-imprimir flex flex-wrap gap-1">{ds.map((d, k) => d.caminho && <a key={d.id} className="link" href={url.get(d.caminho)} target="_blank" rel="noreferrer">arq. {k + 1}</a>)}</div>}
-                          {podeDoc && !s.sistema?.match(/^(os|biometria)$/) && (
+                          {podeDoc && !s.sistema?.match(/^(biometria)$/) && (
                             <details className="nao-imprimir mt-auto">
                               <summary className="cursor-pointer font-semibold text-sinal-700">{s.varios ? '+ anexar' : cheio ? 'substituir' : '+ anexar'}</summary>
                               <div className="mt-2">
