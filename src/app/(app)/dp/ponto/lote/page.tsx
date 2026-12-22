@@ -15,12 +15,16 @@ const dataBR = (iso: string) => iso.split('-').reverse().join('/');
 const hm = (iso: string) => new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: TZ });
 const ATEST: Record<string, string> = { falta_justificada: 'Falta justificada', declaracao_horas: 'Declaração de horas' };
 
+/** Largada padrão do dia: 16:24 (seg–sex) na jornada de 42h; antes dela, 17:00 e sexta 16:00. */
+const largadaPadrao = (dia: string, desde42h: string | null) =>
+  desde42h && dia >= desde42h ? '16:24' : dow(dia) === 5 ? '16:00' : '17:00';
+
 /** Dia sugerido: hoje se o expediente já acabou; senão, o último dia útil. */
-function diaSugerido() {
+function diaSugerido(desde42h: string | null) {
   const hoje = hojeISO();
   const agora = new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: TZ });
-  const largada = dow(hoje) === 5 ? '16:05' : '17:05';
-  if (dow(hoje) >= 1 && dow(hoje) <= 5 && agora >= largada) return hoje;
+  const largada = largadaPadrao(hoje, desde42h);
+  if (dow(hoje) >= 1 && dow(hoje) <= 5 && agora > largada) return hoje;
   let d = somarDias(hoje, -1);
   while (dow(d) === 0 || dow(d) === 6) d = somarDias(d, -1);
   return d;
@@ -30,7 +34,9 @@ export default async function PontoEmLote({ searchParams }: { searchParams: Prom
   const sp = await searchParams;
   const { supabase } = await exigirPapel('admin', 'rh');
   const hoje = hojeISO();
-  const dia = sp.data && /^\d{4}-\d{2}-\d{2}$/.test(sp.data) && sp.data <= hoje ? sp.data : diaSugerido();
+  const { data: par } = await supabase.from('dp_parametros').select('jornada_42h_desde').eq('id', 1).maybeSingle();
+  const desde42h = (par?.jornada_42h_desde as string | null) ?? null;
+  const dia = sp.data && /^\d{4}-\d{2}-\d{2}$/.test(sp.data) && sp.data <= hoje ? sp.data : diaSugerido(desde42h);
   const obra = sp.obra || null;
 
   const [{ data: obras }, { data: equipeToda }, { data: externos }, { data: regs }, { data: atests }, { data: feriado }] = await Promise.all([
@@ -94,7 +100,7 @@ export default async function PontoEmLote({ searchParams }: { searchParams: Prom
     })
     .sort((a, b) => a.obra.localeCompare(b.obra) || a.nome.localeCompare(b.nome));
 
-  const horarios: HorariosLote = { entrada: '07:00', saida_almoco: '12:00', volta_almoco: '13:00', largada: dow(dia) === 5 ? '16:00' : '17:00',
+  const horarios: HorariosLote = { entrada: '07:00', saida_almoco: '12:00', volta_almoco: '13:00', largada: largadaPadrao(dia, desde42h),
     noturno_entrada: '18:00', noturno_saida: '06:00' };
   const fimDeSemana = dow(dia) === 0 || dow(dia) === 6;
   // sábado, domingo e feriado: o vigia cobre o dia e a noite (24h) — o 2º turno é hora extra
