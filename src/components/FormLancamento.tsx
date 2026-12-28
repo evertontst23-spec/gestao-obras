@@ -81,12 +81,13 @@ export function FormBaixa({ id, tipo, valor, hoje }: { id: string; tipo: string;
   );
 }
 
-/** Comprovante de pagamento anexado depois da baixa (foto ou PDF). */
+/** Comprovante de pagamento anexado depois da baixa (foto, PDF ou ZIP). */
 export function FormComprovante({ id, temComprovante }: { id: string; temComprovante: boolean }) {
   return (
-    <UploadArquivo pasta="fin/comprovantes" acao={anexarComprovante} rotuloBotao={temComprovante ? 'Trocar comprovante' : 'Anexar comprovante'}>
+    <UploadArquivo pasta="fin/comprovantes" acao={anexarComprovante} rotuloBotao={temComprovante ? 'Trocar comprovante' : 'Anexar comprovante'}
+      accept="image/*,application/pdf,application/zip,application/x-zip-compressed,.zip">
       <input type="hidden" name="id" value={id} />
-      <p className="text-xs text-concreto-500">Tire a foto ou escolha o PDF do comprovante. Fica guardado aqui no lançamento.</p>
+      <p className="text-xs text-concreto-500">Tire a foto, escolha o PDF ou o ZIP do comprovante. Fica guardado aqui no lançamento.</p>
     </UploadArquivo>
   );
 }
